@@ -112,6 +112,10 @@
     .course .body { flex: 1; min-width: 0; }
     .course .cname { font-size: 36px; font-weight: 800; line-height: 1.3; letter-spacing: -0.6px; word-break: keep-all; }
     .course .cmeta { font-size: 25px; color: var(--sub); margin-top: 8px; line-height: 1.4; }
+    .course .cinfo { margin-top: 10px; display: grid; gap: 6px; }
+    .course .crow { display: flex; align-items: baseline; gap: 14px; font-size: 25px; line-height: 1.4; }
+    .course .ck { flex: 0 0 auto; min-width: 2.6em; font-weight: 800; color: var(--sub); }
+    .course .cv { color: var(--text); word-break: keep-all; }
     .course .badge { display: inline-block; margin-top: 12px; font-size: 24px; font-weight: 800; padding: 8px 16px; border-radius: 12px; }
     .badge.ok { background: var(--green-soft); color: var(--green); }
     .badge.warn { background: var(--orange-soft); color: var(--orange); }
@@ -212,6 +216,9 @@
       .course .mark { width: 36px; height: 36px; font-size: 22px; flex-basis: 36px; }
       .course .cname { font-size: 22px; }
       .course .cmeta { font-size: 16px; }
+      .course .cinfo { gap: 4px; }
+      .course .crow { font-size: 16px; gap: 10px; }
+      .course .ck { min-width: 2.4em; }
       .course .badge { font-size: 15px; padding: 5px 10px; }
       .sum-card { padding: 18px 16px; border-radius: 20px; }
       .sum-row { font-size: 18px; }
@@ -760,6 +767,29 @@
     renderCourses();
   }
 
+  // 날짜 한 칸: "2027-01-13" → "1/13(수)"
+  function dateLabel_(ymd) {
+    const m = String(ymd).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return String(ymd);
+    const wk = ['일', '월', '화', '수', '목', '금', '토'][new Date(+m[1], +m[2] - 1, +m[3]).getDay()];
+    return (+m[2]) + '/' + (+m[3]) + '(' + wk + ')';
+  }
+
+  // 강좌 카드 안의 정보 줄: 날짜(특강) 또는 요일(정규) · 시간 · 대상 · 수강료를 항목별로 나눠 보여 줌
+  function courseInfoHtml(c, fee) {
+    const rows = [];
+    if (c.type === '특강' && c.dates && c.dates.length) {
+      rows.push(['날짜', c.dates[0].slice(0, 4) + '년 ' + c.dates.map(dateLabel_).join(', ')]);
+    } else if (c.weekdays && c.weekdays.length) {
+      rows.push(['요일', c.weekdays.map(w => w + '요일').join(' · ')]);
+    }
+    rows.push(['시간', (c.start || '미지정') + ' ~ ' + (c.end || '미지정')]);
+    if (c.gradeMin || c.gradeMax) rows.push(['대상', gradeRangeText(c)]);
+    if (fee) rows.push(['수강료', fee]);
+    return '<div class="cinfo">' + rows.map(r =>
+      '<div class="crow"><span class="ck">' + esc(r[0]) + '</span><span class="cv">' + esc(r[1]) + '</span></div>').join('') + '</div>';
+  }
+
   function renderCourses() {
     const list = document.getElementById('courseList');
     if (!list) return;
@@ -789,8 +819,7 @@
       return '<div class="course' + (on ? ' on' : '') + (closed ? ' closed' : '') + '" onclick="toggleCourse(' + idx + ')">' +
         '<div class="mark">✓</div>' +
         '<div class="body"><div class="cname">' + esc(name) + '</div>' +
-        '<div class="cmeta">' + (c.type === '특강' ? '특강 · ' + esc((c.dates || []).join(', ')) + ' · ' : '') + esc(c.start || '미지정') + ' ~ ' + esc(c.end || '미지정') +
-        (fee ? ' · ' + esc(fee) : '') + (c.gradeMin || c.gradeMax ? ' · ' + esc(gradeRangeText(c)) : '') + '</div>' +
+        courseInfoHtml(c, fee) +
         '<span class="badge ' + cls + '">' + esc(text) + '</span></div></div>';
     }).join('');
   }
