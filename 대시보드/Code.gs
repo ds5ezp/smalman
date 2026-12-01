@@ -1763,13 +1763,27 @@ function learnCourseInput_(c) {
     display: name + ' | ' + start + '~' + end + ' | ' + feeText };
 }
 
+// 강좌정보 탭의 '안내사항' 열 번호(1부터). 없으면 맨 뒤에 머리글을 만들어 줌
+function learnNoticeCol_(sheet) {
+  const lastCol = Math.max(sheet.getLastColumn(), 1);
+  const headers = sheet.getRange(1, 1, 1, lastCol).getDisplayValues()[0].map(h => String(h).trim());
+  let idx = headers.indexOf('안내사항');
+  if (idx === -1) {
+    idx = headers.length;
+    sheet.getRange(1, idx + 1).setValue('안내사항');
+  }
+  return idx + 1;
+}
+
 function learnCourseRowsAdmin_(t) {
   const data = learnCourseSheet_(t).getDataRange().getDisplayValues();
+  const nIdx = data[0].findIndex(h => String(h).trim() === '안내사항');
   return data.slice(1).map((r, i) => {
     const raw = String(r[0] || '').trim();
     const parts = raw.split('|');
     return {
       row: i + 2,
+      notice: nIdx === -1 ? '' : String(r[nIdx] || '').trim(),
       display: raw,
       name: parts[0].trim(),
       type: String(r[6] || '').trim() === '특강' ? '특강' : '정규',
@@ -1816,13 +1830,21 @@ function saveLearnCourse(termId, c, row) {
         throw new Error('신청자가 있는 강좌는 과목명을 바꿀 수 없습니다. (신청 기록과 맞지 않게 됩니다)');
       }
       sheet.getRange(Number(row), 1, 1, values.length).setValues([values]);
+      learnSetNotice_(sheet, Number(row), c.notice);
       log_('배움터 과목 수정', t.name + ' / ' + v.display);
     } else {
       sheet.appendRow(values);
+      learnSetNotice_(sheet, sheet.getLastRow(), c.notice);
       log_('배움터 과목 추가', t.name + ' / ' + v.display);
     }
     return getLearnCourseList(t.id);
   });
+}
+
+// 안내사항 칸 저장 (수식으로 해석되지 않도록 = + - @ 로 시작하면 앞에 ' 를 붙임)
+function learnSetNotice_(sheet, row, notice) {
+  const text = String(notice || '').trim();
+  sheet.getRange(row, learnNoticeCol_(sheet)).setValue(/^[=+\-@]/.test(text) ? "'" + text : text);
 }
 
 function deleteLearnCourse(termId, row) {
