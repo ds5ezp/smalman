@@ -670,6 +670,7 @@
         <div class="d-flex flex-wrap gap-2 align-items-center">
           <select id="lTerm" class="form-select form-select-sm" style="max-width:260px" onchange="changeLearnTerm()"></select>
           <a class="btn btn-sm btn-outline-secondary d-none" id="learnAppLink" target="_blank"><i class="bi bi-box-arrow-up-right me-1"></i>신청 화면</a>
+          <button class="btn btn-sm btn-outline-secondary" onclick="openLearnQr()"><i class="bi bi-qr-code me-1"></i>접수 링크·QR</button>
           <a class="btn btn-sm btn-outline-secondary" id="learnFormLink" target="_blank"><i class="bi bi-table me-1"></i>신청 시트</a>
         </div>
       </div>
@@ -724,7 +725,8 @@
         <div class="card p-3">
           <div class="d-flex flex-wrap gap-2 mb-3">
             <input id="lSearch" class="form-control" style="max-width:260px" placeholder="이름·생년월일·연락처 검색" oninput="renderLearnList()"><label class="small align-self-center text-nowrap"><input type="checkbox" id="lShowCancel" class="form-check-input me-1" onchange="renderLearnList()">취소한 사람 보이기</label><button class="btn btn-sm btn-outline-secondary text-nowrap" onclick="downloadLearnCsv()"><i class="bi bi-download me-1"></i>엑셀(CSV) 받기</button><button class="btn btn-sm btn-outline-secondary text-nowrap" onclick="printLearnList()"><i class="bi bi-printer me-1"></i>인쇄</button>
-            <select id="lCourseFilter" class="form-select" style="max-width:260px" onchange="renderLearnList()"><option value="">전체 강좌</option></select>
+            <select id="lViewMode" class="form-select" style="max-width:200px" onchange="renderLearnList()"><option value="사람별">사람별 (신청 강좌 전부)</option><option value="강좌별">강좌별 (강좌 신청자)</option><option value="전체">전체 (강좌마다 한 줄)</option></select>
+            <select id="lCourseFilter" class="form-select" style="max-width:260px" onchange="renderLearnList()" disabled><option value="">강좌 선택</option></select>
             <span class="small text-muted align-self-center" id="lListCount"></span>
           </div>
           <div class="table-responsive">
@@ -1672,6 +1674,24 @@
      </div>
     </main>
 
+  <!-- 배움터 접수 링크·QR -->
+  <div class="modal fade" id="learnQrModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header"><h6 class="modal-title fw-bold">접수 링크 · QR 코드</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body text-center">
+          <div id="learnQrBox" class="d-inline-block border rounded p-2 bg-white"></div>
+          <div class="small text-muted mt-2">QR을 찍으면 이 학기의 접수 화면이 열려요. 현장 안내문에 붙여 쓰세요.</div>
+          <div class="input-group input-group-sm mt-3">
+            <input id="learnQrUrl" class="form-control" readonly>
+            <button class="btn btn-outline-secondary" onclick="copyLearnUrl()"><i class="bi bi-clipboard me-1"></i>복사</button>
+          </div>
+        </div>
+        <div class="modal-footer"><button class="btn btn-primary" onclick="downloadLearnQr()"><i class="bi bi-download me-1"></i>QR 이미지 받기 (PNG)</button></div>
+      </div>
+    </div>
+  </div>
+
   <!-- 시설보수 세부 내용 -->
   <div class="modal fade" id="repairModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
@@ -2027,6 +2047,7 @@
   <div id="busy"><div class="box"><span class="spinner-border spinner-border-sm me-2"></span>저장 중…</div></div>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
   <!-- 카카오지도 (승객 화면과 같은 앱 키). 도메인 등록이 필요합니다: 카카오 개발자 콘솔 > 앱 > 플랫폼 > Web -->
   <script>
     // ---------- 공통 ----------
@@ -4956,9 +4977,8 @@
 
     // 접수자 명단 CSV 받기 · 인쇄 (화면에 보이는 명단 그대로)
     function downloadLearnCsv() {
-      const list = visibleLearnList();
       const rows = [['상태', '접수일시·취소시각', '성명', '생년월일', '성별', '연락처', '면제', '신청 강좌']];
-      list.forEach(a => rows.push([a.cancelled ? '취소' : '접수', a.cancelled ? a.cancelAt : a.date, a.name, a.dob, a.gender, a.phone, a.benefit || '', a.courses.join(' / ')]));
+      learnViewRows().forEach(r => { const a = r.a; rows.push([a.cancelled ? '취소' : '접수', a.cancelled ? a.cancelAt : a.date, a.name, a.dob, a.gender, a.phone, a.benefit || '', r.items.map(x => x.c).join(' / ')]); });
       const csv = rows.map(r => r.map(v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
       const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
       const link = document.createElement('a');
@@ -4971,9 +4991,9 @@
     }
 
     function printLearnList() {
-      const body = visibleLearnList().map(a => '<tr><td>' + (a.cancelled ? '취소' : '접수') + '</td><td>' + esc(a.cancelled ? a.cancelAt : a.date) +
+      const body = learnViewRows().map(r => { const a = r.a; return '<tr><td>' + (a.cancelled ? '취소' : '접수') + '</td><td>' + esc(a.cancelled ? a.cancelAt : a.date) +
         '</td><td>' + esc(a.name) + '</td><td>' + esc(a.dob) + '</td><td>' + esc(a.gender) + '</td><td>' + esc(a.phone) +
-        '</td><td>' + esc(a.benefit || '') + '</td><td>' + esc(a.courses.join(' / ')) + '</td></tr>').join('');
+        '</td><td>' + esc(a.benefit || '') + '</td><td>' + esc(r.items.map(x => x.c).join(' / ')) + '</td></tr>'; }).join('');
       printTableArea('lPrintArea', document.getElementById('lTitle').textContent + ' 접수자 명단',
         '<table><thead><tr><th>상태</th><th>접수일시</th><th>성명</th><th>생년월일</th><th>성별</th><th>연락처</th><th>면제</th><th>신청 강좌</th></tr></thead><tbody>' + body + '</tbody></table>');
     }
@@ -5089,7 +5109,7 @@
 
         const filter = document.getElementById('lCourseFilter');
         const cur = filter.value;
-        filter.innerHTML = '<option value="">전체 강좌</option>' + s.courses.map(c => '<option>' + esc(c.name) + '</option>').join('');
+        filter.innerHTML = '<option value="">강좌 선택</option>' + s.courses.map(c => '<option>' + esc(c.name) + '</option>').join('');
         filter.value = cur;
       }).catch(fail);
     }
@@ -5322,31 +5342,56 @@
     }
 
     // 검색·강좌 필터·취소 표시 옵션을 적용한 명단 (화면 표시, CSV, 인쇄가 같이 씀)
+    // 보기 방식: 사람별(한 사람 한 줄, 신청 강좌 전부) · 강좌별(선택한 강좌 신청자, 그 강좌만 표시) · 전체(신청 한 건마다 한 줄)
+    function learnViewMode() { return document.getElementById('lViewMode').value; }
+
+    // 검색·취소 표시·강좌별 보기 옵션을 적용한 신청자 목록 (화면 표시, CSV, 인쇄가 같이 씀)
     function visibleLearnList() {
       const q = document.getElementById('lSearch').value.trim().replace(/\s+/g, '');
       const course = document.getElementById('lCourseFilter').value;
+      const byCourse = learnViewMode() === '강좌별' && course;
       const digits = q.replace(/[^0-9]/g, '');
       return state.learnList.filter(a =>
         (document.getElementById('lShowCancel').checked || !a.cancelled) &&
-        (!course || a.courses.indexOf(course) !== -1) &&
+        (!byCourse || a.courses.indexOf(course) !== -1) &&
         (!q || a.name.replace(/\s+/g, '').indexOf(q) !== -1 || (digits && (a.dob + a.phone).replace(/[^0-9]/g, '').indexOf(digits) !== -1)));
     }
 
-    function renderLearnList() {
-      const list = visibleLearnList();
-      const cancelN = list.filter(a => a.cancelled).length;
-      document.getElementById('lListCount').textContent = (list.length - cancelN) + '명' + (cancelN ? ' · 취소 ' + cancelN + '건' : '');
-      document.getElementById('lListRows').innerHTML = list.length ? list.map(a => {
+    // 화면에 한 줄로 그릴 항목: { a(신청자), idx, items:[{c(강좌명), ci(강좌 번호)}] }
+    function learnViewRows() {
+      const mode = learnViewMode();
+      const course = document.getElementById('lCourseFilter').value;
+      const rows = [];
+      visibleLearnList().forEach(a => {
         const idx = state.learnList.indexOf(a);
+        const all = a.courses.map((c, ci) => ({ c: c, ci: ci }));
+        if (mode === '전체') all.forEach(x => rows.push({ a: a, idx: idx, items: [x] }));
+        else if (mode === '강좌별' && course) rows.push({ a: a, idx: idx, items: all.filter(x => x.c === course) });
+        else rows.push({ a: a, idx: idx, items: all });
+      });
+      return rows;
+    }
+
+    function renderLearnList() {
+      const mode = learnViewMode();
+      document.getElementById('lCourseFilter').disabled = mode !== '강좌별';
+      const rows = learnViewRows();
+      const people = new Set(rows.map(r => r.a)).size;
+      const cancelN = new Set(rows.filter(r => r.a.cancelled).map(r => r.a)).size;
+      const countText = mode === '전체' ? rows.length + '건' : people + '명';
+      document.getElementById('lListCount').textContent = countText + (cancelN ? ' · 취소 ' + cancelN + '명' : '');
+      document.getElementById('lListRows').innerHTML = rows.length ? rows.map(r => {
+        const a = r.a, idx = r.idx;
         if (a.cancelled) {
           return '<tr class="text-muted"><td class="small text-nowrap">' + esc(a.cancelAt) + '</td><td class="fw-bold text-nowrap">' + esc(a.name) +
             ' <span class="badge text-bg-secondary">취소</span></td><td>' + esc(a.dob) + '</td><td>' + esc(a.gender) +
             '</td><td class="text-nowrap">' + esc(a.phone) + '</td><td class="small">' + (a.benefit && a.benefit !== '해당없음' ? esc(a.benefit) : '') +
-            '</td><td class="small">' + a.courses.map(esc).join('<br>') + '</td><td class="small text-end text-nowrap">' + esc(a.cancelType) + '</td></tr>';
+            '</td><td class="small">' + r.items.map(x => esc(x.c)).join('<br>') + '</td><td class="small text-end text-nowrap">' + esc(a.cancelType) + '</td></tr>';
         }
         return '<tr><td class="small text-nowrap">' + esc(a.date) + '</td><td class="fw-bold text-nowrap">' + esc(a.name) + '</td><td>' + esc(a.dob) + '</td><td>' + esc(a.gender) +
           '</td><td class="text-nowrap">' + esc(a.phone) + '</td><td class="small">' + (a.benefit && a.benefit !== '해당없음' ? esc(a.benefit) : '') + '</td><td class="small">' +
-          a.courses.map((c, ci) => esc(c) + ' <button class="btn btn-sm btn-link text-danger p-0 small" onclick="cancelLearnCourseBtn(' + idx + ', ' + ci + ')">취소</button>').join('<br>') + '</td><td class="text-end"><button class="btn btn-sm btn-outline-danger text-nowrap" onclick="cancelLearn(' + idx + ')">취소</button></td></tr>';
+          r.items.map(x => esc(x.c) + ' <button class="btn btn-sm btn-link text-danger p-0 small" onclick="cancelLearnCourseBtn(' + idx + ', ' + x.ci + ')">취소</button>').join('<br>') +
+          '</td><td class="text-end"><button class="btn btn-sm btn-outline-danger text-nowrap" onclick="cancelLearn(' + idx + ')">취소</button></td></tr>';
       }).join('') : '<tr class="loading-row"><td colspan="8">해당하는 신청자가 없습니다.</td></tr>';
     }
 
@@ -5371,6 +5416,63 @@
         renderLearnList();
         toast('접수를 취소했습니다.');
       }).catch(fail);
+    }
+
+    // ---------- 접수 링크 · QR ----------
+    // 접수 링크는 learnAppLink 버튼의 주소(학기 번호가 붙은 주소)를 그대로 씀
+    function learnAppUrl() {
+      const app = document.getElementById('learnAppLink');
+      return app.classList.contains('d-none') ? '' : (app.getAttribute('href') ? app.href : '');
+    }
+
+    // QR 모듈을 캔버스에 직접 그림 (PNG로 받을 때도 같은 캔버스를 씀)
+    function learnQrCanvas(url, scale) {
+      const qr = qrcode(0, 'M');
+      qr.addData(url);
+      qr.make();
+      const n = qr.getModuleCount(), margin = 4, size = (n + margin * 2) * scale;
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = size;
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#000000';
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+        if (qr.isDark(r, c)) ctx.fillRect((c + margin) * scale, (r + margin) * scale, scale, scale);
+      }
+      return cv;
+    }
+
+    function openLearnQr() {
+      const url = learnAppUrl();
+      if (!url) return toast('접수 화면 주소가 아직 없어요. 일정·시트 탭에서 신청 화면 주소를 먼저 넣어 주세요.');
+      const box = document.getElementById('learnQrBox');
+      box.innerHTML = '';
+      const img = learnQrCanvas(url, 8);
+      img.style.width = '240px';
+      img.style.height = '240px';
+      box.appendChild(img);
+      document.getElementById('learnQrUrl').value = url;
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('learnQrModal')).show();
+    }
+
+    function copyLearnUrl() {
+      const input = document.getElementById('learnQrUrl');
+      input.select();
+      const done = () => toast('접수 주소를 복사했습니다.');
+      if (navigator.clipboard) navigator.clipboard.writeText(input.value).then(done).catch(() => { document.execCommand('copy'); done(); });
+      else { document.execCommand('copy'); done(); }
+    }
+
+    function downloadLearnQr() {
+      const url = document.getElementById('learnQrUrl').value;
+      if (!url) return;
+      const link = document.createElement('a');
+      link.href = learnQrCanvas(url, 12).toDataURL('image/png');
+      link.download = (document.getElementById('lTitle').textContent || '배움터 접수') + ' QR.png';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
     }
 
     // ---------- 추첨 ----------
