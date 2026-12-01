@@ -156,6 +156,9 @@
     .done .big-check { width: 200px; height: 200px; border-radius: 50%; background: var(--green-soft); color: var(--green); font-size: 120px; font-weight: 900; display: flex; align-items: center; justify-content: center; }
     .done h1 { font-size: 60px; font-weight: 800; margin: 40px 0 16px; letter-spacing: -1.2px; }
     .done p { font-size: 32px; color: var(--sub); line-height: 1.6; margin: 0; }
+    .done .done-home { flex: none; width: 560px; max-width: 90%; height: 120px; margin-top: 72px; color: #fff; background: var(--blue); box-shadow: 0 6px 16px rgba(0,0,0,.12); }
+    .done .done-count { font-size: 26px; color: var(--sub); margin-top: 24px; min-height: 34px; }
+    .native .done .done-home { height: 96px; font-size: 34px; }
 
     /* 결과 */
     .result-wrap { flex: 1; }
@@ -317,7 +320,9 @@
     <div class="done">
       <div class="big-check">✓</div>
       <h1 id="successMsg">접수가 완료되었습니다</h1>
-      <p>처음 화면으로 돌아갑니다.<br>신청 내역은 <b>내 신청 확인</b>에서 볼 수 있어요.</p>
+      <p>신청 내역은 <b>내 신청 확인</b>에서 볼 수 있어요.</p>
+      <button class="btn done-home" id="btnHomeNow" onclick="goHomeNow()">처음 화면으로</button>
+      <div class="done-count" id="doneCount"></div>
     </div>
   </section>
 
@@ -621,6 +626,28 @@
     if (toHome) { hideFoot(); show('sHome'); }
   }
 
+  // 신청 완료 화면: 남은 시간을 보여 주고, 시간이 지나면 처음 화면으로 (버튼으로 바로 가기도 가능)
+  function startDoneCountdown() {
+    clearTimeout(doneTimer);
+    clearInterval(doneTimer);
+    let left = Math.round(DONE_MS / 1000);
+    const show = () => {
+      const el = document.getElementById('doneCount');
+      if (el) el.textContent = left + '초 뒤 처음 화면으로 돌아갑니다';
+    };
+    show();
+    doneTimer = setInterval(() => {
+      left -= 1;
+      if (left <= 0) return goHomeNow();
+      show();
+    }, 1000);
+  }
+
+  function goHomeNow() {
+    clearInterval(doneTimer);
+    resetAll(true);
+  }
+
   function startApply() {
     resetAll(false);
     pickField('dob');
@@ -855,8 +882,7 @@
         document.getElementById('successMsg').textContent = msg || '접수가 완료되었습니다';
         hideFoot();
         show('sDone');
-        clearTimeout(doneTimer);
-        doneTimer = setTimeout(() => resetAll(true), DONE_MS);
+        startDoneCountdown();
       })
       .withFailureHandler(err => {
         btn.disabled = false;
