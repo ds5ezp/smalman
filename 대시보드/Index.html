@@ -776,8 +776,8 @@
           </div>
           <div class="table-responsive">
             <table class="table table-sm align-middle" id="lwTable">
-              <thead><tr><th>성명</th><th>생년월일</th><th>연락처</th><th>합격 강좌</th><th>대기</th><th>면제</th><th class="text-end">수강료</th></tr></thead>
-              <tbody id="lwRows"><tr class="loading-row"><td colspan="7">불러오는 중…</td></tr></tbody>
+              <thead><tr><th>성명</th><th>생년월일</th><th>연락처</th><th>합격 강좌</th><th>안내 확인</th><th>대기</th><th>면제</th><th class="text-end">수강료</th></tr></thead>
+              <tbody id="lwRows"><tr class="loading-row"><td colspan="8">불러오는 중…</td></tr></tbody>
             </table>
           </div>
         </div>
@@ -5630,9 +5630,16 @@
       const list = state.winners.list.filter(p => !q || p.name.replace(/\s+/g, '').indexOf(q) !== -1 || String(p.phone).replace(/[^0-9]/g, '').indexOf(q) !== -1);
       document.getElementById('lwRows').innerHTML = list.length ? list.map(p =>
         '<tr><td class="fw-bold text-nowrap">' + esc(p.name) + '</td><td>' + esc(p.dob) + '</td><td class="text-nowrap">' + esc(p.phone) + '</td><td class="small">' +
-        p.passed.map(esc).join('<br>') + '</td><td class="small text-muted">' + p.waiting.map(esc).join('<br>') + '</td><td class="small">' + esc(p.benefit) +
-        '</td><td class="text-end text-nowrap fw-bold">' + won(p.fee) + '</td></tr>'
-      ).join('') : '<tr class="loading-row"><td colspan="7">해당하는 사람이 없습니다.</td></tr>';
+        p.passed.map(esc).join('<br>') + '</td><td class="small">' + ackCellHtml_(p) + '</td><td class="small text-muted">' + p.waiting.map(esc).join('<br>') +
+        '</td><td class="small">' + esc(p.benefit) + '</td><td class="text-end text-nowrap fw-bold">' + won(p.fee) + '</td></tr>'
+      ).join('') : '<tr class="loading-row"><td colspan="8">해당하는 사람이 없습니다.</td></tr>';
+    }
+
+    // 안내 확인 칸: 안내가 없으면 '-', 모두 확인하면 '확인 완료', 남은 과목이 있으면 '미확인'과 과목명
+    function ackCellHtml_(p) {
+      if (!p.ackNeeded || !p.ackNeeded.length) return '<span class="text-muted">-</span>';
+      if (!p.ackMissing.length) return '<span class="badge text-bg-success">확인 완료</span>';
+      return '<span class="badge text-bg-danger">미확인 ' + p.ackMissing.length + '</span><div class="text-danger mt-1">' + p.ackMissing.map(esc).join('<br>') + '</div>';
     }
 
     // 새 창을 열지 않고 이 화면에 인쇄용 표를 숨겨 두고 인쇄 (데스크톱 앱에서 새 창이 Windows로 넘어가는 문제 방지)

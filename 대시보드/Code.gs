@@ -1186,6 +1186,7 @@ function learnCourses_(info, t) {
   if (!sheet) throw new Error("배움터 강좌정보 탭을 찾을 수 없습니다. (" + t.courseTab + ")");
   const data = sheet.getDataRange().getDisplayValues();
   const qIdx = data[0].indexOf('정원') !== -1 ? data[0].indexOf('정원') : 4;
+  const nIdx = data[0].findIndex(h => String(h).trim() === '안내사항');
   return data.slice(1)
     .filter(r => String(r[0]).trim() !== '')
     .map(r => {
@@ -1197,7 +1198,8 @@ function learnCourses_(info, t) {
         start: String(r[2] || '').trim(),
         end: String(r[3] || '').trim(),
         quota: parseInt(r[qIdx], 10) || 20,
-        fee: parseInt(String(parts[parts.length - 1] || '0').replace(/[^0-9]/g, ''), 10) || 0
+        fee: parseInt(String(parts[parts.length - 1] || '0').replace(/[^0-9]/g, ''), 10) || 0,
+        notice: nIdx === -1 ? '' : String(r[nIdx] || '').trim()
       };
     });
 }
@@ -1561,7 +1563,18 @@ function getLearnWinners(termId) {
   const t = getLearnTerm_(termId);
   const form = learnForm_(t);
   const feeOf = {};
-  learnCourses_(learnInfo_(t), t).forEach(c => { feeOf[c.name] = c.fee; });
+  const noticeOf = {};
+  learnCourses_(learnInfo_(t), t).forEach(c => { feeOf[c.name] = c.fee; noticeOf[c.name] = c.notice; });
+  // 안내 확인 기록 (신청 시트의 '안내확인' 탭: 확인시각, 성명, 생년월일, 연락처, 강좌)
+  const ackMap = {};
+  const ackSh = form.getSheetByName('안내확인');
+  if (ackSh && ackSh.getLastRow() > 1) {
+    ackSh.getDataRange().getValues().slice(1).forEach(r => {
+      const k = learnNormName_(r[1]) + '_' + learnNormDob_(r[2]) + '_' + String(r[3]).replace(/[^0-9]/g, '');
+      if (!ackMap[k]) ackMap[k] = {};
+      ackMap[k][String(r[4]).trim()] = true;
+    });
+  }
   const results = {};
   form.getSheets().forEach(s => {
     if (s.getName().indexOf('결과_') === 0) results[s.getName().replace('결과_', '').trim()] = s.getDataRange().getValues();
@@ -1570,7 +1583,7 @@ function getLearnWinners(termId) {
   const people = {};
   learnApplicants_(form, t).forEach(a => {
     const key = learnNormName_(a.name) + '_' + learnNormDob_(a.dob) + '_' + String(a.phone).replace(/[^0-9]/g, '');
-    if (!people[key]) people[key] = { name: a.name, dob: a.dob, phone: a.phone, benefit: a.benefit, passed: [], waiting: [], fee: 0 };
+    if (!people[key]) people[key] = { key: key, name: a.name, dob: a.dob, phone: a.phone, benefit: a.benefit, passed: [], waiting: [], fee: 0 };
     const p = people[key];
     a.courses.forEach(cn => {
       // 결과 탭이 없으면 정원 안이라 추첨 없이 합격, 있는데 명단에 없으면 탈락
@@ -1592,7 +1605,11 @@ function getLearnWinners(termId) {
 
   const list = Object.keys(people).map(k => people[k]).map(p => {
     const exempt = learnIsExempt_(p.benefit);
-    return { name: p.name, dob: p.dob, phone: p.phone, benefit: exempt ? p.benefit : '', passed: p.passed, waiting: p.waiting, originalFee: p.fee, fee: exempt ? 0 : p.fee };
+    // 안내사항이 있는 합격 강좌 중 아직 확인하지 않은 강좌
+    const acked = ackMap[p.key] || {};
+    const ackNeeded = p.passed.filter(cn => noticeOf[cn]);
+    const ackMissing = ackNeeded.filter(cn => !acked[cn]);
+    return { name: p.name, dob: p.dob, phone: p.phone, benefit: exempt ? p.benefit : '', passed: p.passed, waiting: p.waiting, originalFee: p.fee, fee: exempt ? 0 : p.fee, ackNeeded: ackNeeded, ackMissing: ackMissing };
   }).filter(p => p.passed.length || p.waiting.length)
     .sort((a, b) => a.name.localeCompare(b.name));
   const original = list.reduce((s, p) => s + p.originalFee, 0);
