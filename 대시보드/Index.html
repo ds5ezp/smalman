@@ -12,11 +12,19 @@
     .menu-title .chev { margin-left: auto; font-size: .8em; transition: transform .2s; }
     .menu-group.collapsed .menu-items { display: none; }
     .menu-group.collapsed .chev { transform: rotate(-90deg); }
+    .head-info { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1 1 auto; justify-content: center; font-size: 14px; color: #4e5968; white-space: nowrap; overflow: hidden; }
+    .head-info .head-date { overflow: hidden; text-overflow: ellipsis; }
+    .head-info .head-weather { font-weight: 700; color: #1b64da; }
+    @media (max-width: 760px) { .head-info .head-date { display: none; } }
   </style>
 </head>
 <body>
   <header class="app-header">
     <span class="brand"><img id="brandLogo" alt="" class="d-none" style="height:28px;width:auto"><span>복지사업팀 업무포털</span></span>
+    <div class="head-info" id="headInfo">
+      <span class="head-date" id="headDate"></span>
+      <span class="head-weather" id="headWeather"></span>
+    </div>
     <div class="user-box">
       <div class="user-text">
         <div class="user-name" id="userName"></div>
@@ -3326,6 +3334,53 @@
       }
       renderHomeRentals();
     }, 60 * 1000);
+
+    // ---------- 상단 날짜(양력·음력) · 날씨 ----------
+    // 음력은 브라우저의 중국 음력 달력으로 계산 (별도 키 없음)
+    function headDateText_() {
+      const now = new Date();
+      const solar = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short', timeZone: 'Asia/Seoul' }).format(now);
+      const parts = new Intl.DateTimeFormat('ko-KR-u-ca-chinese', { month: 'numeric', day: 'numeric', timeZone: 'Asia/Seoul' }).formatToParts(now);
+      const m = parts.find(p => p.type === 'month').value;
+      const d = parts.find(p => p.type === 'day').value;
+      const leap = m.indexOf('bis') !== -1;
+      return solar + ' · 음력 ' + (leap ? '윤' : '') + parseInt(m, 10) + '월 ' + d + '일';
+    }
+
+    function wxText_(code) {
+      if (code === 0 || code === 1) return '맑음';
+      if (code === 2) return '구름 조금';
+      if (code === 3) return '흐림';
+      if (code === 45 || code === 48) return '안개';
+      if (code >= 51 && code <= 67) return '비';
+      if (code >= 71 && code <= 77) return '눈';
+      if (code >= 80 && code <= 82) return '소나기';
+      if (code >= 95) return '뇌우';
+      return '';
+    }
+
+    // 거제시 기준 현재 날씨 (Open-Meteo, 키 없이 사용)
+    function loadHeadWeather() {
+      const el = document.getElementById('headWeather');
+      fetch('https://api.open-meteo.com/v1/forecast?latitude=34.88&longitude=128.62&current=temperature_2m,weather_code&timezone=Asia%2FSeoul')
+        .then(r => r.json())
+        .then(j => {
+          const c = j.current || {};
+          el.textContent = '거제 ' + wxText_(c.weather_code) + ' ' + Math.round(c.temperature_2m) + '°C';
+        })
+        .catch(() => { el.textContent = ''; });
+    }
+
+    function refreshHeadInfo() {
+      document.getElementById('headDate').textContent = headDateText_();
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      refreshHeadInfo();
+      loadHeadWeather();
+      setInterval(refreshHeadInfo, 60 * 1000);
+      setInterval(loadHeadWeather, 10 * 60 * 1000);
+    });
 
     function loadHome() {
       run('getHomeAircon').then(a => {
