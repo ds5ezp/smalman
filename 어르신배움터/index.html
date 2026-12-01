@@ -103,6 +103,18 @@
       box-shadow: 0 1px 4px rgba(0,0,0,.05); display: flex; align-items: center; gap: 22px; min-height: 150px;
     }
     .course:active { transform: scale(.99); }
+    .notice-btn { align-self: flex-start; margin-top: 12px; border: 2px solid #f5c04a; background: #fff8e6; color: #7a5200; font-size: 24px; font-weight: 800; padding: 10px 18px; border-radius: 14px; cursor: pointer; }
+    .notice-sheet { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; }
+    .notice-sheet.hidden { display: none; }
+    .notice-sheet .ns-box { width: 100%; max-width: 720px; max-height: 80vh; overflow: auto; background: #fff; border-radius: 28px 28px 0 0; padding: 36px 32px 28px; }
+    .notice-sheet .ns-title { font-size: 36px; font-weight: 800; margin-bottom: 18px; word-break: keep-all; }
+    .notice-sheet .ns-body { font-size: 30px; line-height: 1.7; white-space: pre-wrap; word-break: keep-all; color: var(--text); margin-bottom: 24px; }
+    .notice-sheet .ns-close { flex: none; width: 100%; height: 96px; }
+    @media (max-width: 640px) {
+      .notice-btn { font-size: 18px; padding: 8px 14px; }
+      .notice-sheet .ns-title { font-size: 26px; }
+      .notice-sheet .ns-body { font-size: 20px; }
+    }
     .course.on { border-color: var(--blue); background: var(--blue-soft); }
     .course .mark {
       flex: 0 0 auto; width: 56px; height: 56px; border-radius: 50%; border: 3px solid #c9ced6; color: transparent; font-size: 34px; font-weight: 900;
@@ -790,6 +802,19 @@
       '<div class="crow"><span class="ck">' + esc(r[0]) + '</span><span class="cv">' + esc(r[1]) + '</span></div>').join('') + '</div>';
   }
 
+  // 과목별 안내사항 창 (재료비, 준비물, 주의사항 등 강좌정보 시트의 '안내사항')
+  function showCourseNotice(idx) {
+    const c = courses[idx];
+    if (!c || !c.courseNotice) return;
+    document.getElementById('noticeSheetTitle').textContent = '📌 ' + c.name + ' 안내사항';
+    document.getElementById('noticeSheetBody').textContent = c.courseNotice;
+    document.getElementById('noticeSheet').classList.remove('hidden');
+  }
+
+  function closeCourseNotice() {
+    document.getElementById('noticeSheet').classList.add('hidden');
+  }
+
   function renderCourses() {
     const list = document.getElementById('courseList');
     if (!list) return;
@@ -820,6 +845,7 @@
         '<div class="mark">✓</div>' +
         '<div class="body"><div class="cname">' + esc(name) + '</div>' +
         courseInfoHtml(c, fee) +
+        (c.courseNotice ? '<button type="button" class="notice-btn" onclick="event.stopPropagation();showCourseNotice(' + idx + ')">📌 안내 보기</button>' : '') +
         '<span class="badge ' + cls + '">' + esc(text) + '</span></div></div>';
     }).join('');
   }
@@ -992,5 +1018,13 @@
       .getInitialData(TERM);
   };
 </script>
+  <!-- 과목 안내사항 창 -->
+  <div id="noticeSheet" class="notice-sheet hidden" onclick="closeCourseNotice()">
+    <div class="ns-box" onclick="event.stopPropagation()">
+      <div class="ns-title" id="noticeSheetTitle"></div>
+      <div class="ns-body" id="noticeSheetBody"></div>
+      <button type="button" class="btn ns-close" onclick="closeCourseNotice()">닫기</button>
+    </div>
+  </div>
 </body>
 </html>

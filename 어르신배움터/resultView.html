@@ -39,6 +39,12 @@
   .rv-notice dd { margin: 0; font-size: 24px; font-weight: 600; line-height: 1.6; word-break: keep-all; }
   .rv-notice a { color: #1b64da; text-decoration: none; font-weight: 800; }
   .rv-notice .none { font-size: 24px; color: #8b95a1; }
+  .rv-cnotice { margin: -4px 0 14px; background: #fff8e6; border: 2px solid #f5c04a; border-radius: 20px; padding: 20px 22px; }
+  .rv-cnotice .t { font-size: 24px; font-weight: 800; margin-bottom: 10px; }
+  .rv-cnotice .b { font-size: 22px; line-height: 1.7; white-space: pre-wrap; word-break: keep-all; }
+  .rv-cnotice .done { margin-top: 14px; font-size: 22px; font-weight: 800; color: #02a262; }
+  .rv-ack { margin-top: 14px; width: 100%; height: 76px; border: 0; border-radius: 18px; background: #1b64da; color: #fff; font-size: 26px; font-weight: 800; cursor: pointer; }
+  .rv-ack:active { transform: scale(.99); }
 
   .rv-actions { display: grid; grid-template-columns: 1fr; gap: 14px; margin-top: 8px; }
   .rv-btn { border: 0; border-radius: 26px; font-size: 32px; font-weight: 800; height: 104px; cursor: pointer; letter-spacing: -0.6px; }
@@ -133,22 +139,34 @@
       const r = results.find(x => x.course === courseName);
       const st = rvStatusOf(open, r);
       const canCancel = st.cls !== 'out';
-      return '<div class="rv-course"><div><div class="rv-cname">' + rvEsc(courseName) + '</div>' +
+      const row = '<div class="rv-course"><div><div class="rv-cname">' + rvEsc(courseName) + '</div>' +
         (meta ? '<div class="rv-cmeta">' + rvEsc(meta) + '</div>' : '') + '</div>' +
         '<div class="rv-right"><span class="rv-pill ' + st.cls + '">' + rvEsc(st.text) + '</span>' +
         (canCancel ? '<button type="button" class="rv-cx" data-c="' + rvEsc(courseName) + '">취소</button>' : '') + '</div></div>';
+      // 합격한 강좌에 안내사항이 있으면 바로 아래에 안내와 확인 버튼을 보여 줌
+      const note = (open && r && r.passed && r.courseNotice) ? rvCourseNoticeHtml(courseName, r) : '';
+      return '<div>' + row + note + '</div>';
     }).join('') : '<div class="rv-empty">신청한 강좌가 없어요</div>';
+
+    // 안내 확인 상태 (합격 강좌 중 아직 확인하지 않은 안내가 있는지)
+    const pending = open ? results.filter(x => x.passed && x.courseNotice && !x.acked).length : 0;
+    const hasNotice = open && results.some(x => x.passed && x.courseNotice);
+    const ackLine = pending
+      ? '<div class="t2" style="color:#f76808;font-weight:800;margin-top:8px">합격한 강좌의 안내를 확인해 주세요 (' + pending + '개 남음)</div>'
+      : (hasNotice ? '<div class="t2" style="color:#02a262;font-weight:800;margin-top:8px">안내 확인이 모두 끝났어요</div>' : '');
 
     // 결과 상태
     const statusBox = document.getElementById('rvStatus');
     if (open && res.mode === '선착순') {
       statusBox.className = 'rv-card rv-status open';
       statusBox.innerHTML = '<div class="ic">✅</div><div><div class="t1">접수 현황이에요</div>' +
-        '<div class="t2">정원 안이면 접수 완료, 넘치면 대기 순번이 보여요. 접수 순번은 바뀌지 않아요.</div></div>';
+        '<div class="t2">정원 안이면 접수 완료, 넘치면 대기 순번이 보여요. 접수 순번은 바뀌지 않아요.</div>' + ackLine + '</div>';
     } else if (open) {
       statusBox.className = 'rv-card rv-status open';
-      statusBox.innerHTML = '<div class="ic">📢</div><div><div class="t1">결과가 발표되었어요</div>' +
-        '<div class="t2">위 강좌 옆의 표시를 확인해 주세요.</div></div>';
+      const t1 = pending ? '합격 안내를 확인해 주세요' : (hasNotice ? '수강이 최종 확정됐어요' : '결과가 발표되었어요');
+      const t2 = pending ? '합격한 강좌의 안내사항을 읽고 아래 확인 버튼을 눌러 주세요.' : '위 강좌 옆의 표시를 확인해 주세요.';
+      statusBox.innerHTML = '<div class="ic">📢</div><div><div class="t1">' + t1 + '</div>' +
+        '<div class="t2">' + t2 + '</div>' + ackLine + '</div>';
     } else {
       statusBox.className = 'rv-card rv-status';
       statusBox.innerHTML = '<div class="ic">⏳</div><div><div class="t1">결과는 ' + rvEsc(res.openTimeText || '정해진 날') + ' 공개돼요</div>' +
@@ -172,6 +190,32 @@
   function rvGoHome() {
     if (typeof resetAll === 'function') return resetAll(true);
     window.top.location.href = '__WEB_APP_URL__?term=' + encodeURIComponent(TERM);
+  }
+
+  // 합격 강좌의 안내사항 블록 (확인 전에는 확인 버튼, 확인 후에는 완료 표시)
+  function rvCourseNoticeHtml(courseName, r) {
+    return '<div class="rv-cnotice"><div class="t">📌 ' + rvEsc(courseName) + ' 안내사항</div>' +
+      '<div class="b">' + rvEsc(r.courseNotice) + '</div>' +
+      (r.acked
+        ? '<div class="done">✓ 확인 완료</div>'
+        : '<button type="button" class="rv-ack" data-ack="' + rvEsc(courseName) + '">안내를 읽고 확인했어요</button>') +
+      '</div>';
+  }
+
+  // 안내 확인 기록 (서버가 합격 여부를 다시 확인한 뒤 기록)
+  function rvConfirmNotice(courseName) {
+    const c = window.rvCtx || {};
+    if (!c.name) return alert('조회 정보가 없어요. 다시 조회해 주세요.');
+    google.script.run
+      .withSuccessHandler(r => {
+        if (!r.success) return alert(r.msg);
+        google.script.run
+          .withSuccessHandler(d => { if (d && d.applied) renderUnifiedResultUI(d, c.name, c.dob, false); })
+          .withFailureHandler(err => alert('화면을 다시 불러오지 못했어요: ' + err.message))
+          .checkTotalStatus(c.name, c.phone, c.dob, TERM);
+      })
+      .withFailureHandler(err => alert('확인 중 오류가 생겼어요: ' + err.message))
+      .confirmCourseNotice(c.name, c.dob, c.phone, courseName, TERM);
   }
 
   // 강좌 하나만 취소 (접수 마감 전에만 서버에서 허용). 성공하면 남은 강좌를 다시 보여 줌
@@ -198,6 +242,8 @@
   // 강좌 옆 취소 버튼 (화면을 다시 그려도 동작하도록 목록에 한 번만 연결)
   document.getElementById('rvCourses').addEventListener('click', e => {
     const b = e.target.closest('.rv-cx');
-    if (b) rvCancelCourse(b.dataset.c);
+    if (b) return rvCancelCourse(b.dataset.c);
+    const a = e.target.closest('.rv-ack');
+    if (a) rvConfirmNotice(a.dataset.ack);
   });
 </script>

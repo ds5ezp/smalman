@@ -181,6 +181,7 @@ function readCourses_(t) {
   const data = courseSheet_(t).getDataRange().getDisplayValues();
   const qIdx = data[0].findIndex(h => String(h).indexOf('정원') !== -1);
   const q = qIdx === -1 ? 4 : qIdx;
+  const nIdx = data[0].findIndex(h => String(h).trim() === '안내사항');
   return data.slice(1).filter(r => String(r[0]).trim() !== '').map(r => {
     const display = String(r[0]).trim();
     const parts = display.split('|');
@@ -201,8 +202,61 @@ function readCourses_(t) {
       start: normalizeTime_(r[2]),
       end: normalizeTime_(r[3]),
       quota: parseInt(r[q], 10) || 20,
-      feeText: parts.length > 1 ? parts[parts.length - 1].trim() : '시트 확인'
+      feeText: parts.length > 1 ? parts[parts.length - 1].trim() : '시트 확인',
+      courseNotice: nIdx === -1 ? '' : String(r[nIdx] || '').trim()
     };
+  });
+}
+
+// ==========================================
+// 과목 안내 확인 (합격자가 결과 조회에서 안내를 읽고 '확인'을 누른 기록)
+// 기록은 신청 시트의 '안내확인' 탭에 남음
+// ==========================================
+const ACK_TAB = '안내확인';
+
+function ackSheet_(t) {
+  const ss = termForm_(t);
+  let sh = ss.getSheetByName(ACK_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(ACK_TAB);
+    sh.appendRow(['확인시각', '성명', '생년월일', '연락처', '강좌']);
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+// 이 사람이 확인한 강좌 목록 { 강좌명: true }
+function ackSet_(t, sName, sDob, sPhone) {
+  const out = {};
+  const sh = termForm_(t).getSheetByName(ACK_TAB);
+  if (!sh || sh.getLastRow() < 2) return out;
+  sh.getDataRange().getValues().slice(1).forEach(r => {
+    if (normalizeName(r[1]) === sName && normalizeDOBString(r[2]) === sDob && digitsOf_(r[3]) === sPhone) {
+      out[String(r[4]).trim()] = true;
+    }
+  });
+  return out;
+}
+
+// 합격(또는 선착순 접수 완료) 상태인지
+function isPassedStatus_(status) {
+  const s = String(status || '');
+  if (s.indexOf('접수완료') !== -1) return true;
+  return s.indexOf('합격') !== -1 && s.indexOf('불합격') === -1;
+}
+
+// 합격한 강좌의 안내를 확인했다고 기록 (서버에서 다시 합격 여부를 확인한 뒤에만 기록)
+function confirmCourseNotice(name, dob, phone, courseName, termId) {
+  return withLock_(() => {
+    const d = checkTotalStatus(name, phone, dob, termId);
+    const r = (d.results || []).find(x => x.course === courseName);
+    if (!r) return { success: false, msg: '해당 강좌의 신청 내역이 없어요.' };
+    if (!r.passed) return { success: false, msg: '합격한 강좌만 확인할 수 있어요.' };
+    if (!r.courseNotice) return { success: true, msg: '안내사항이 없는 강좌예요.' };
+    if (r.acked) return { success: true, msg: '이미 확인하셨어요.' };
+    const t = getTerm_(termId);
+    ackSheet_(t).appendRow([new Date(), d.applied.name, normalizeDOBString(dob), digitsOf_(phone), courseName]);
+    return { success: true, msg: '안내를 확인했어요.' };
   });
 }
 
@@ -677,8 +731,20 @@ function checkTotalStatus(name, phone, dob, termId) {
     }
   }
 
+  // 강좌별 안내사항과 합격 여부, 확인 여부를 결과에 붙임
+  const noticeByCourse = {};
+  readCourses_(t).forEach(c => { noticeByCourse[c.name] = c.courseNotice || ''; });
+  const acks = ackSet_(t, sName, sDob, sPhone);
+  results.forEach(r => {
+    r.courseNotice = noticeByCourse[r.course] || '';
+    r.passed = isPassedStatus_(r.status);
+    r.acked = !!acks[r.course];
+  });
+  const ackPending = results.filter(r => r.passed && r.courseNotice && !r.acked).length;
+
   const first = data[rows[0] - 1];
   return {
+    ackPending: ackPending,
     applied: {
       name: nIdx === -1 ? name : String(first[nIdx] || '').trim(),
       date: earliest ? Utilities.formatDate(new Date(earliest), 'GMT+9', 'yyyy-MM-dd HH:mm') : '',
@@ -728,6 +794,7 @@ function getInitialData(termId) {
       gradeMin: c.gradeMin,
       gradeMax: c.gradeMax,
       display: c.display,
+      courseNotice: c.courseNotice,
       start: c.start,
       end: c.end,
       quota: c.quota,
