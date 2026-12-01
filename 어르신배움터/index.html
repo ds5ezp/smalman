@@ -260,7 +260,7 @@
       <input type="text" id="guardian" class="text-input" placeholder="보호자 실명" autocomplete="off" oninput="syncNames()">
     </div>
 
-    <div class="field-label">성별을 골라 주세요</div>
+    <div class="field-label" id="genderQ">성별을 골라 주세요</div>
     <div class="choice-grid" id="genderGrid">
       <button class="choice" data-g="남" onclick="pickGender('남')">남성</button>
       <button class="choice" data-g="여" onclick="pickGender('여')">여성</button>
@@ -404,9 +404,10 @@
     document.body.classList.remove('grp-어르신', 'grp-성인', 'grp-아동');
     document.body.classList.add('grp-' + group);
     document.getElementById('homeTitle').textContent =
-      group === '아동' ? '아동 배움터에 오신 걸 환영해요' :
-      group === '성인' ? '성인 배움터에 오신 걸 환영해요' : '어르신, 어서 오세요';
+      group === '아동' ? '아동 배움터 접수하기' :
+      group === '성인' ? '성인 배움터 접수하기' : '어르신, 어서 오세요';
     const child = group === '아동';
+    document.getElementById('genderQ').textContent = child ? '수강 대상 아동의 성별을 골라 주세요' : '성별을 골라 주세요';
     document.getElementById('guardianBox').classList.toggle('hidden', !child);
     document.getElementById('gradeBox').classList.toggle('hidden', !child);
     if (child) renderGrades();
@@ -715,7 +716,10 @@
 
   function renderDayTabs() {
     const tabs = document.getElementById('dayTabs');
-    const tabList = DAYS.concat(courses.some(c => c.type === '특강') ? ['특강'] : []);
+    // 강좌가 하나라도 있는 요일만 탭으로 보여 줌 (특강만 있으면 특강 탭만)
+    const tabList = DAYS.filter(d => courses.some(c => inDay(c, d)))
+      .concat(courses.some(c => c.type === '특강') ? ['특강'] : []);
+    if (tabList.length && tabList.indexOf(curDay) === -1) curDay = tabList[0];
     tabs.innerHTML = tabList.map(d => {
       const n = selected.filter(i => inDay(courses[i], d)).length;
       return '<button class="day-tab' + (d === curDay ? ' on' : '') + '" onclick="setDay(\'' + d + '\')">' + d +
