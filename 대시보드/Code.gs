@@ -1082,6 +1082,9 @@ function getTruckSummary() {
     .sort((a, b) => (a.start || 0) - (b.start || 0)).map(view);
   const upcoming = items.filter(x => x.status === '승인' && x.end && x.end >= now)
     .sort((a, b) => (a.start || 0) - (b.start || 0)).slice(0, 10).map(view);
+  // 지금 사용 중인 차량 (기관, 시작일·종료일) — 처리할 일 띠에 표시
+  const inUse = items.filter(x => x.status === '승인' && x.start && x.end && x.start <= now && now <= x.end)
+    .map(x => ({ agency: x.agency, from: fmt_(x.start, 'MM/dd'), to: fmt_(x.end, 'MM/dd') }));
 
   let restricted = 0;
   const agencies = ss.getSheetByName('Agencies');
@@ -1090,7 +1093,7 @@ function getTruckSummary() {
       .filter(r => String(r[0]).indexOf('제한') !== -1).length;
   }
 
-  return { ready: true, checkedAt: fmt_(now, 'yyyy-MM-dd HH:mm'), counts: counts, todo: todo, upcoming: upcoming, restricted: restricted };
+  return { ready: true, checkedAt: fmt_(now, 'yyyy-MM-dd HH:mm'), counts: counts, todo: todo, upcoming: upcoming, inUse: inUse, restricted: restricted };
 }
 
 // =================================================================

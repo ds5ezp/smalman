@@ -3495,6 +3495,7 @@
           if (c.pending) chip('btn-primary', '나눔트럭 접수 대기 ' + c.pending + '건', 'truck');
           if (c.returnReview) chip('btn-primary', '나눔트럭 반납 검토 ' + c.returnReview + '건', 'truck');
           if (c.overdue) chip('btn-danger', '나눔트럭 반납 지연 ' + c.overdue + '건', 'truck');
+          (tr.value.inUse || []).forEach(u => chip('btn-success', '나눔트럭 사용 중 · ' + u.agency + ' (' + u.from + (u.to !== u.from ? ' ~ ' + u.to : '') + ')', 'truck'));
         }
         if (ac.status === 'fulfilled') {
           if (ac.value.failed) chip('btn-warning', '에어컨 예약 실패 ' + ac.value.failed + '건', 'aircon');
