@@ -1317,6 +1317,13 @@
         </div>
         <div id="homeSurvey" class="small text-muted">불러오는 중…</div>
       </div>
+      <div class="card p-3 mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h6 class="fw-bold mb-0">복지관 앞 시내버스 도착</h6>
+          <span class="small text-muted" id="homeBusAt"></span>
+        </div>
+        <div id="homeBus" class="small text-muted">불러오는 중…</div>
+      </div>
       <div class="row g-3 mb-3">
         <div class="col-12 col-md-6"><div class="card p-3 h-100">
           <div class="d-flex justify-content-between align-items-center mb-2">
@@ -3382,7 +3389,33 @@
       setInterval(loadHeadWeather, 10 * 60 * 1000);
     });
 
+    // 복지관 앞 시내버스 도착 카드 (1분마다 갱신, 홈 화면을 보고 있을 때만)
+    const BUS_ROUTE_NAME = { '1302': '130', '1310': '131' };
+    function loadHomeBus() {
+      const el = document.getElementById('homeBus');
+      if (!el) return;
+      run('getBusArrivals').then(b => {
+        if (!b.ready) { el.textContent = b.message; return; }
+        document.getElementById('homeBusAt').textContent = b.checkedAt ? b.checkedAt + ' 기준' : '';
+        if (b.stale) {
+          el.innerHTML = '<span class="text-danger">도착 정보가 최신이 아닙니다.</span> 운행 시간(06~21시) 중인지, 기록이 계속 쌓이는지 확인해 주세요.';
+          return;
+        }
+        if (!b.rows.length) { el.innerHTML = '지금 복지관 쪽으로 오는 시내버스가 없습니다.'; return; }
+        el.innerHTML = '<div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr>' +
+          '<th>도착 정류소</th><th>노선</th><th>차량</th><th>지금 위치</th><th class="text-end">남은 정거장</th><th>예상</th></tr></thead><tbody>' +
+          b.rows.map(r => '<tr><td class="text-nowrap">' + esc(r.target) + '</td><td>' + esc(BUS_ROUTE_NAME[r.code] || r.code) + '번</td><td>' + esc(r.bus) +
+            '</td><td class="small">' + esc(r.stop) + '</td><td class="text-end">' + r.left + '</td><td class="fw-bold text-nowrap">' + esc(r.status) + '</td></tr>').join('') +
+          '</tbody></table></div>';
+      }).catch(err => { el.textContent = '시내버스 도착 정보를 불러오지 못했습니다: ' + ((err && err.message) || err); });
+    }
+    setInterval(() => {
+      const home = document.querySelector('[data-module-view="home"]');
+      if (home && !home.classList.contains('d-none')) loadHomeBus();
+    }, 60 * 1000);
+
     function loadHome() {
+      loadHomeBus();
       run('getHomeAircon').then(a => {
         document.getElementById('homeAircon').innerHTML =
           '<div class="row g-2">' +

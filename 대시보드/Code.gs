@@ -1032,6 +1032,39 @@ function saveRoomHours(start, end) {
 // Reservations 열: 0 예약번호, 2 기관, 3 담당자, 4 연락처, 5 운전자, 10 시작, 11 종료, 12 목적, 14 목적지, 20 상태
 // =================================================================
 
+// 복지관 앞 시내버스 도착 계산 (정류장 스프레드시트의 '복지관도착계산' 탭)
+const BUS_ARRIVAL = {
+  SHEET_ID: '여기에_정류장_스프레드시트_ID',
+  TAB: '복지관도착계산',
+  STALE_SEC: 300        // 계산 시각이 5분 넘게 지났으면 계산이 멈춘 것으로 봄
+};
+
+function getBusArrivals() {
+  requireUser_();
+  if (!BUS_ARRIVAL.SHEET_ID || BUS_ARRIVAL.SHEET_ID.indexOf('여기에') === 0) {
+    return { ready: false, message: 'Code.gs 의 BUS_ARRIVAL.SHEET_ID 에 정류장 스프레드시트 ID 를 넣어 주세요.' };
+  }
+  let sh;
+  try {
+    sh = SpreadsheetApp.openById(BUS_ARRIVAL.SHEET_ID).getSheetByName(BUS_ARRIVAL.TAB);
+  } catch (e) {
+    return { ready: false, message: '버스 계산 시트를 열 수 없습니다. 이 계정에 시트 공유를 확인해 주세요.' };
+  }
+  if (!sh || sh.getLastRow() < 2) return { ready: true, rows: [], checkedAt: '', stale: true };
+
+  const values = sh.getRange(2, 1, sh.getLastRow() - 1, 8).getDisplayValues();
+  const checkedAt = String(values[0][7] || '').trim(); // 계산시각 HH:mm:ss
+  const toSec = s => { const m = s.match(/^(\d{1,2}):(\d{2}):(\d{2})$/); return m ? (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) : null; };
+  const calcSec = toSec(checkedAt);
+  const nowSec = toSec(Utilities.formatDate(new Date(), 'Asia/Seoul', 'HH:mm:ss'));
+  const age = calcSec === null || nowSec === null ? null : (nowSec - calcSec + 86400) % 86400;
+  const rows = values.filter(r => String(r[0]).trim() !== '').map(r => ({
+    target: String(r[0]).trim(), bus: String(r[1]).trim(), code: String(r[2]).trim(),
+    stop: String(r[3]).trim(), left: Number(r[4]), minutes: String(r[5]).trim(), status: String(r[6]).trim()
+  }));
+  return { ready: true, rows: rows, checkedAt: checkedAt, stale: age === null || age > BUS_ARRIVAL.STALE_SEC };
+}
+
 const TRUCK_DAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
 function truckTime_(d) {
