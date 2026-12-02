@@ -1034,7 +1034,7 @@ function saveRoomHours(start, end) {
 
 // 복지관 앞 시내버스 도착 계산 (정류장 스프레드시트의 '복지관도착계산' 탭)
 const BUS_ARRIVAL = {
-  SHEET_ID: '여기에_정류장_스프레드시트_ID',
+  SHEET_ID: '1SXeX2gTf3gPm_41YDfI_cAQxLrHNGCBXpBqBPw0-52Q',
   TAB: '복지관도착계산',
   STALE_SEC: 300        // 계산 시각이 5분 넘게 지났으면 계산이 멈춘 것으로 봄
 };
