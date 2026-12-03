@@ -1738,8 +1738,25 @@ const KFC_I18N = {
   id: 'Apakah Anda puas dengan program K.F.C. Festa?',
   bn: 'K.F.C. উৎসবের অনুষ্ঠানগুলোতে আপনি কি সন্তুষ্ট?'
 };
+// 질문 종류 찾기: K.F.C 문구가 있으면 'kfc', '다른 나라의 문화를 이해' 문구가 있으면 'culture'
+function questionKey_() {
+  const t = String(CONFIG.question || '').replace(/\s+/g, '');
+  if (/K\.?F\.?C/i.test(t)) return 'kfc';
+  if (t.indexOf('다른나라의문화를이해') !== -1) return 'culture';
+  return null;
+}
+const QUESTION_I18N = {
+  kfc: KFC_I18N,
+  culture: {
+    en: 'This event helped me understand the cultures of other countries.',
+    vi: 'Qua sự kiện này, tôi đã hiểu hơn về văn hóa của các nước khác.',
+    id: 'Melalui acara ini, saya menjadi lebih memahami budaya negara lain.',
+    bn: 'এই অনুষ্ঠানের মাধ্যমে অন্য দেশের সংস্কৃতি বুঝতে আমি সাহায্য পেয়েছি।'
+  }
+};
 function i18nFor_() {
-  return /K\s*\.?\s*F\s*\.?\s*C/i.test(String(CONFIG.question || '')) ? KFC_I18N : null;
+  const k = questionKey_();
+  return k ? QUESTION_I18N[k] : null;
 }
 // 위쪽 제목·부제와 아래 기관명 번역 (K.F.C. 조사일 때만 씀)
 const KFC_TITLE = {
@@ -1747,6 +1764,16 @@ const KFC_TITLE = {
   vi: { lead: 'Khảo sát', main: 'K.F.C. Festa', tail: '', sub: 'Bạn thấy chương trình hôm nay thế nào?' },
   id: { lead: 'Survei', main: 'K.F.C. Festa', tail: '', sub: 'Bagaimana pendapat Anda tentang program hari ini?' },
   bn: { lead: 'সন্তুষ্টি জরিপ', main: 'K.F.C. উৎসব', tail: '', sub: 'আজকের অনুষ্ঠান কেমন লাগল?' }
+};
+// 질문 종류별 제목·부제 번역
+const TITLE_I18N = {
+  kfc: KFC_TITLE,
+  culture: {
+    en: { lead: 'Survey', main: 'Cultural Understanding', tail: '', sub: 'Please tell us what you think!' },
+    vi: { lead: 'Khảo sát', main: 'Hiểu văn hóa', tail: '', sub: 'Bạn nghĩ sao?' },
+    id: { lead: 'Survei', main: 'Memahami Budaya', tail: '', sub: 'Apa pendapat Anda?' },
+    bn: { lead: 'জরিপ', main: 'সংস্কৃতি বোঝা', tail: '', sub: 'আপনার মতামত জানান।' }
+  }
 };
 const ORG_I18N = {
   en: 'Geoje Community Welfare Center', vi: 'Trung tâm Phúc lợi Tổng hợp Geoje',
@@ -1795,7 +1822,8 @@ function applyLangTexts() {
   const no = isKo ? CONFIG.noLabel : T.no;
   $('question').innerHTML = questionHtml(currentQuestion_());
   // 제목·부제·기관명: 외국어면 번역, 한국어면 대시보드 설정으로 되돌림
-  const tt = (!isKo && i18nFor_()) ? KFC_TITLE[LANG] : null;
+  const qk = questionKey_();
+  const tt = (!isKo && qk && TITLE_I18N[qk]) ? TITLE_I18N[qk][LANG] : null;
   const head = tt || { lead: CONFIG.titleLead, main: CONFIG.titleMain, tail: CONFIG.titleTail, sub: CONFIG.subTitle };
   $('titleNo').textContent = head.lead;
   $('titleMain').innerHTML = [...head.main].map((ch, i) =>
