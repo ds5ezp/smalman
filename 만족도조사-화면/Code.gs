@@ -181,6 +181,11 @@ function addResponses(key, round, items) {
 
 // 업무포털에서 올린 그림(상단 그림·배경 사진·그림 스티커)을 화면에 보내 줌.
 // 그 조사의 디자인에 들어 있는 그림만 보내므로, 주소를 알아도 다른 드라이브 파일은 볼 수 없음
+// 휴대폰으로 같은 조사에 들어가는 QR 코드용 주소 (웹 앱 주소)
+function getAppUrl() {
+  return ScriptApp.getService().getUrl();
+}
+
 function getImage(key, fileId) {
   const survey = findSurvey_(String(key || ''));
   if (!survey) { Logger.log('[그림] 조사를 찾지 못함: key=' + key); return ''; }

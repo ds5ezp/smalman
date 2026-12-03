@@ -473,6 +473,10 @@
   .lang-btn { border: 0; border-radius: calc(4 * var(--u)); background: #fff; box-shadow: 0 6px 18px rgba(0, 0, 0, .12); padding: calc(3.5 * var(--u)) 2vw; font-size: calc(5 * var(--u)); font-weight: 800; color: var(--ink); cursor: pointer; }
   .lang-btn:active { transform: scale(.98); }
   .lang-btn.wide { grid-column: 1 / -1; }
+  /* 휴대폰으로 참여하는 QR (행사장 화면 오른쪽 위) */
+  .qr-join { position: fixed; top: calc(2 * var(--u)); right: calc(2 * var(--u)); z-index: 5; width: calc(22 * var(--u)); background: #fff; border-radius: calc(2.5 * var(--u)); padding: calc(1.4 * var(--u)); box-shadow: 0 6px 18px rgba(0, 0, 0, .14); text-align: center; display: none; }
+  .qr-join img { width: 100%; display: block; }
+  .qr-join .qr-text { font-size: calc(2.4 * var(--u)); font-weight: 800; color: var(--ink); margin-top: calc(.8 * var(--u)); line-height: 1.25; word-break: keep-all; }
 </style>
 </head>
 <body>
@@ -627,6 +631,10 @@
 
 <!-- 미리보기 표시 / 종료된 조사 -->
 <div class="preview-badge" id="previewBadge">미리보기 · 붙여도 결과에 저장되지 않습니다</div>
+<div class="qr-join" id="qrJoin">
+  <img id="qrImg" alt="QR">
+  <div class="qr-text" id="qrText"></div>
+</div>
 <div class="lang-pick" id="langPick">
   <h2>Choose your language</h2>
   <div class="sub">언어를 고르세요 · Chọn ngôn ngữ · Pilih bahasa · ভাষা বাছুন</div>
@@ -1809,6 +1817,25 @@ function applyLangTexts() {
     else hint.innerHTML = T.hint + ' <span class="arrow"></span>';
   }
   document.documentElement.lang = isKo ? 'ko' : LANG;
+  if ($('qrText')) $('qrText').textContent = QR_TEXT[LANG] || QR_TEXT.ko;
+}
+// QR 아래 문구 (휴대폰으로 참여하기)
+const QR_TEXT = {
+  ko: '휴대폰으로 참여하기', en: 'Scan to join on your phone', vi: 'Quét để tham gia bằng điện thoại',
+  id: 'Pindai untuk ikut di ponsel', bn: 'ফোনে অংশ নিতে স্ক্যান করুন'
+};
+// 큰 화면(행사장 화면)에서만 QR을 보여 줌. QR로 들어온 휴대폰 화면에서는 숨김
+function setupQr_() {
+  if (PREVIEW || !multiLangOn() || window.innerWidth < 700) return;
+  $('qrJoin').style.display = '';
+  if (!window.google || !google.script) return;
+  google.script.run
+    .withSuccessHandler(url => {
+      if (!url) return;
+      const full = url + '?s=' + encodeURIComponent(KEY);
+      $('qrImg').src = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=' + encodeURIComponent(full);
+    })
+    .getAppUrl();
 }
 function showLangPick() {
   if (demo.running) stopDemo();
@@ -1827,6 +1854,7 @@ document.querySelectorAll('.lang-btn').forEach(b => { b.onclick = () => chooseLa
 
 renderTexts();
 if (multiLangOn()) showLangPick();
+setupQr_();
 load();
 renderAll();
 if (!server.open && !PREVIEW) showClosed('만족도 조사가 끝났습니다', '참여해 주셔서 감사합니다!');
