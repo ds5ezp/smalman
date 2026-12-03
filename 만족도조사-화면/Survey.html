@@ -615,7 +615,7 @@
       </section>
     </div>
     <div class="tray" id="tray">
-      <div class="hint">마음에 드는 스티커를 <em>꾹 눌러 끌어다</em> 붙여주세요 <span class="arrow"></span></div>
+      <div class="hint" id="hintText">마음에 드는 스티커를 <em>꾹 눌러 끌어다</em> 붙여주세요 <span class="arrow"></span></div>
     </div>
   </main>
 
@@ -1747,12 +1747,16 @@ const ORG_I18N = {
 // 화면 문구 번역 (ko 는 대시보드에서 입력한 내용을 그대로 씀)
 const LANG_TEXT = {
   en: { voice: 'en', yes: 'Yes', no: 'No', ghost: 'Drop here!',
+        hint: 'Pick a <em>sticker</em> you like and <em>press and drag</em> it to a box.',
         thanksYes: ['Thank you for joining! 💛'], thanksNo: ['Thank you for your opinion. We will do better next time! 🌱'] },
   vi: { voice: 'vi', yes: 'Có', no: 'Không', ghost: 'Thả vào đây!',
+        hint: 'Chọn một <em>hình dán</em> bạn thích, <em>nhấn giữ rồi kéo</em> vào ô.',
         thanksYes: ['Cảm ơn bạn đã tham gia! 💛'], thanksNo: ['Cảm ơn ý kiến của bạn. Lần sau chúng tôi sẽ làm tốt hơn! 🌱'] },
   id: { voice: 'id', yes: 'Ya', no: 'Tidak', ghost: 'Tempel di sini!',
+        hint: 'Pilih <em>stiker</em> yang Anda suka, <em>tekan lalu seret</em> ke kotak.',
         thanksYes: ['Terima kasih sudah ikut serta! 💛'], thanksNo: ['Terima kasih atas masukan Anda. Kami akan lebih baik lain kali! 🌱'] },
   bn: { voice: 'bn', yes: 'হ্যাঁ', no: 'না', ghost: 'এখানে রাখুন!',
+        hint: 'আপনার পছন্দের <em>স্টিকার</em> বেছে নিয়ে <em>চেপে ধরে টেনে</em> ঘরে রাখুন।',
         thanksYes: ['অংশগ্রহণের জন্য ধন্যবাদ! 💛'], thanksNo: ['আপনার মতামতের জন্য ধন্যবাদ। পরের বার আরও ভালো করব! 🌱'] }
 };
 let LANG = 'ko';   // 지금 참석자가 고른 언어 (끝나면 다시 고르게 함)
@@ -1798,6 +1802,12 @@ function applyLangTexts() {
   $('aYesLabel').textContent = yes;
   $('aNoLabel').textContent = no;
   document.querySelectorAll('.zone .ghost').forEach(g => { g.lastChild.textContent = isKo ? '여기에 쏙!' : T.ghost; });
+  // 아래 안내 문구 (스티커를 꾹 눌러 끌어다 붙이라는 말)
+  const hint = $('hintText');
+  if (hint) {
+    if (isKo || !T.hint) hint.innerHTML = '마음에 드는 스티커를 <em>꾹 눌러 끌어다</em> 붙여주세요 <span class="arrow"></span>';
+    else hint.innerHTML = T.hint + ' <span class="arrow"></span>';
+  }
   document.documentElement.lang = isKo ? 'ko' : LANG;
 }
 function showLangPick() {
