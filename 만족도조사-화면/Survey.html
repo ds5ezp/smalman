@@ -1826,8 +1826,12 @@ function applyLangTexts() {
   const tt = (!isKo && qk && TITLE_I18N[qk]) ? TITLE_I18N[qk][LANG] : null;
   const head = tt || { lead: CONFIG.titleLead, main: CONFIG.titleMain, tail: CONFIG.titleTail, sub: CONFIG.subTitle };
   $('titleNo').textContent = head.lead;
+  // 외국어 제목은 글자 수에 맞춰 작게 하고, 단어 단위로 줄바꿈되게 함
+  const mainLen = [...head.main].length;
+  $('titleMain').style.fontSize = isKo ? '' : (mainLen > 14 ? 'calc(4.2 * var(--u))' : mainLen > 9 ? 'calc(5.4 * var(--u))' : '');
+  $('titleMain').style.whiteSpace = isKo ? '' : 'normal';
   $('titleMain').innerHTML = [...head.main].map((ch, i) =>
-    `<span class="ch" style="animation-delay:${i * .12}s">${ch === ' ' ? '&nbsp;' : escHtml(ch)}</span>`).join('');
+    `<span class="ch" style="animation-delay:${i * .12}s">${ch === ' ' ? (isKo ? '&nbsp;' : ' ') : escHtml(ch)}</span>`).join('');
   $('titleTail').textContent = head.tail;
   $('titleTail').style.display = head.tail ? '' : 'none';
   $('subTitle').textContent = head.sub;
