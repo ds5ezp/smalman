@@ -464,6 +464,15 @@
     .tray .hint { grid-column: auto; max-width: 9em; font-size: calc(2.8 * var(--u)); }
     .src { width: calc(9.5 * var(--u)); height: calc(9.5 * var(--u)); }
   }
+  /* 언어 선택 (K.F.C. 페스타 등 외국인 참석자용) */
+  .lang-pick { position: fixed; inset: 0; z-index: 60; display: none; flex-direction: column; align-items: center; justify-content: center; gap: calc(2.5 * var(--u)); background: rgba(255, 255, 255, .97); padding: 4vw; text-align: center; }
+  .lang-pick.show { display: flex; }
+  .lang-pick h2 { margin: 0; font-size: calc(6 * var(--u)); color: var(--ink); font-weight: 400; font-family: var(--title-font); }
+  .lang-pick .sub { font-size: calc(3 * var(--u)); color: #666; margin-bottom: calc(2 * var(--u)); }
+  .lang-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(2.5 * var(--u)); width: min(92vw, calc(130 * var(--u))); }
+  .lang-btn { border: 0; border-radius: calc(4 * var(--u)); background: #fff; box-shadow: 0 6px 18px rgba(0, 0, 0, .12); padding: calc(3.5 * var(--u)) 2vw; font-size: calc(5 * var(--u)); font-weight: 800; color: var(--ink); cursor: pointer; }
+  .lang-btn:active { transform: scale(.98); }
+  .lang-btn.wide { grid-column: 1 / -1; }
 </style>
 </head>
 <body>
@@ -618,6 +627,17 @@
 
 <!-- 미리보기 표시 / 종료된 조사 -->
 <div class="preview-badge" id="previewBadge">미리보기 · 붙여도 결과에 저장되지 않습니다</div>
+<div class="lang-pick" id="langPick">
+  <h2>Choose your language</h2>
+  <div class="sub">언어를 고르세요 · Chọn ngôn ngữ · Pilih bahasa · ভাষা বাছুন</div>
+  <div class="lang-btns">
+    <button class="lang-btn" data-lang="en">English</button>
+    <button class="lang-btn" data-lang="vi">Tiếng Việt</button>
+    <button class="lang-btn" data-lang="id">Bahasa Indonesia</button>
+    <button class="lang-btn" data-lang="bn">বাংলা</button>
+    <button class="lang-btn wide" data-lang="ko">한국어</button>
+  </div>
+</div>
 <div class="closed" id="closed">
   <div class="closed-box">
     <div class="closed-emoji"><svg viewBox="0 0 100 100"><use href="#s-smile"/></svg></div>
@@ -828,6 +848,7 @@ function renderTexts() {
   $('orgName').textContent = CONFIG.orgName;
   applyDesign();
   buildTray();
+  applyLangTexts();
 }
 
 // ---------- 직접 꾸미기 ----------
@@ -1205,7 +1226,7 @@ if (HAS_POINTER) {
 }
 
 function showToast(x, y, zone) {
-  const list = zone === 'yes' ? CONFIG.thanksYes : CONFIG.thanksNo;
+  const list = thanksList_(zone);
   const color = zone === 'yes' ? 'var(--yes-text)' : 'var(--no-text)';
   const t = document.createElement('div');
   t.className = 'toast';
@@ -1449,6 +1470,7 @@ function armIdle() {
     // 관리자 메뉴·터치 확인 중이거나 누가 끌고 있으면 기다렸다가 다시
     if (adminBg.classList.contains('open') || tcheck.classList.contains('open') || drags.size) return armIdle();
     if ($('closed').classList.contains('show')) return armIdle();
+    if (multiLangOn()) return showLangPick();   // 언어 선택 조사는 다음 참석자를 위해 언어 선택 화면으로
     runDemo();
   }, CONFIG.idleSec * 1000);
 }
@@ -1545,13 +1567,15 @@ function speak(text, isDemo, key) {
     voicePlaying = file;
     return;
   }
-  if (!window.speechSynthesis || !koVoice) return;
+  if (!window.speechSynthesis) return;
+  const vv = voiceFor_();
+  if (!vv) return;   // 해당 언어 음성이 없으면 소리 없이 글자만 보여 줌
   const clean = text.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}️‍✦]/gu, '').replace(/\s+/g, ' ').trim();
   if (!clean) return;
   const u = new SpeechSynthesisUtterance(clean);
-  try { u.voice = koVoice; } catch (e) {}
+  try { u.voice = vv; } catch (e) {}
   // 높낮이는 그대로, 빠르기는 살짝 느리게 → 덜 기계적으로 들림
-  u.lang = koVoice.lang || 'ko-KR'; u.rate = isDemo ? .92 : .97; u.pitch = 1; u.volume = isDemo ? .85 : 1;
+  u.lang = vv.lang || 'ko-KR'; u.rate = isDemo ? .92 : .97; u.pitch = 1; u.volume = isDemo ? .85 : 1;
   speechSynthesis.speak(u);
 }
 
@@ -1697,7 +1721,78 @@ setInterval(flush, 8000);
 setInterval(poll, 20000);
 window.addEventListener('online', flushSoon);
 
+// ===================== 여러 언어 (K.F.C. 페스타 등 외국인 참석자용) =====================
+// 질문(한국어 원문)을 키로 해서 언어별 번역을 넣음. 대시보드에서 질문을 이 문장과 똑같이 입력하면 언어 선택 화면이 켜짐
+const QUESTION_I18N = {
+  'K.F.C. 페스타 프로그램에 만족하셨나요?': {
+    en: 'Are you satisfied with the K.F.C. Festa programs?',
+    vi: 'Bạn có hài lòng với các chương trình của K.F.C. Festa không?',
+    id: 'Apakah Anda puas dengan program K.F.C. Festa?',
+    bn: 'K.F.C. উৎসবের অনুষ্ঠানগুলোতে আপনি কি সন্তুষ্ট?'
+  }
+};
+// 화면 문구 번역 (ko 는 대시보드에서 입력한 내용을 그대로 씀)
+const LANG_TEXT = {
+  en: { voice: 'en', yes: 'Yes', no: 'No', ghost: 'Drop here!',
+        thanksYes: ['Thank you for joining! 💛'], thanksNo: ['Thank you for your opinion. We will do better next time! 🌱'] },
+  vi: { voice: 'vi', yes: 'Có', no: 'Không', ghost: 'Thả vào đây!',
+        thanksYes: ['Cảm ơn bạn đã tham gia! 💛'], thanksNo: ['Cảm ơn ý kiến của bạn. Lần sau chúng tôi sẽ làm tốt hơn! 🌱'] },
+  id: { voice: 'id', yes: 'Ya', no: 'Tidak', ghost: 'Tempel di sini!',
+        thanksYes: ['Terima kasih sudah ikut serta! 💛'], thanksNo: ['Terima kasih atas masukan Anda. Kami akan lebih baik lain kali! 🌱'] },
+  bn: { voice: 'bn', yes: 'হ্যাঁ', no: 'না', ghost: 'এখানে রাখুন!',
+        thanksYes: ['অংশগ্রহণের জন্য ধন্যবাদ! 💛'], thanksNo: ['আপনার মতামতের জন্য ধন্যবাদ। পরের বার আরও ভালো করব! 🌱'] }
+};
+let LANG = 'ko';   // 지금 참석자가 고른 언어 (끝나면 다시 고르게 함)
+
+function multiLangOn() { return !!QUESTION_I18N[String(CONFIG.question || '').trim()]; }
+function currentQuestion_() {
+  const tr = QUESTION_I18N[String(CONFIG.question || '').trim()];
+  return (LANG !== 'ko' && tr && tr[LANG]) ? tr[LANG] : CONFIG.question;
+}
+function thanksList_(zone) {
+  const T = LANG_TEXT[LANG];
+  if (LANG !== 'ko' && T) return zone === 'yes' ? T.thanksYes : T.thanksNo;
+  return zone === 'yes' ? CONFIG.thanksYes : CONFIG.thanksNo;
+}
+// 읽어 줄 음성: 한국어는 기존 음성, 외국어는 그 언어 음성 (없으면 null)
+function voiceFor_() {
+  if (LANG === 'ko') return koVoice;
+  const T = LANG_TEXT[LANG];
+  if (!T || !window.speechSynthesis) return null;
+  const vs = speechSynthesis.getVoices().filter(v => v.lang.toLowerCase().indexOf(T.voice) === 0);
+  return vs.find(v => /natural|online|google/i.test(v.name)) || vs[0] || null;
+}
+// 질문·칸 이름·'여기에 쏙' 문구를 고른 언어로 바꿈
+function applyLangTexts() {
+  const isKo = LANG === 'ko';
+  const T = LANG_TEXT[LANG] || {};
+  const yes = isKo ? CONFIG.yesLabel : T.yes;
+  const no = isKo ? CONFIG.noLabel : T.no;
+  $('question').innerHTML = questionHtml(currentQuestion_());
+  $('yesLabel').innerHTML = `<span class="lbl-text">${escHtml(yes)}</span><b class="lbl-en">${isKo ? 'Yes!' : escHtml(yes) + '!'}</b>`;
+  $('noLabel').innerHTML = `<span class="lbl-text">${escHtml(no)}</span><b class="lbl-en">${isKo ? 'No!' : escHtml(no) + '!'}</b>`;
+  $('aYesLabel').textContent = yes;
+  $('aNoLabel').textContent = no;
+  document.querySelectorAll('.zone .ghost').forEach(g => { g.lastChild.textContent = isKo ? '여기에 쏙!' : T.ghost; });
+  document.documentElement.lang = isKo ? 'ko' : LANG;
+}
+function showLangPick() {
+  if (demo.running) stopDemo();
+  stopVoice();
+  LANG = 'ko';
+  applyLangTexts();
+  $('langPick').classList.add('show');
+}
+function chooseLang(code) {
+  LANG = code;
+  applyLangTexts();
+  $('langPick').classList.remove('show');
+  armIdle();
+}
+document.querySelectorAll('.lang-btn').forEach(b => { b.onclick = () => chooseLang(b.dataset.lang); });
+
 renderTexts();
+if (multiLangOn()) showLangPick();
 load();
 renderAll();
 if (!server.open && !PREVIEW) showClosed('만족도 조사가 끝났습니다', '참여해 주셔서 감사합니다!');
