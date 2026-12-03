@@ -112,6 +112,8 @@
     box-shadow: inset 0 calc(-.5 * var(--u)) 0 rgba(0,0,0,.05);
   }
   .question b { color: var(--green-dark); font-weight: 400; }
+  /* 긴 질문은 알약 모양 대신 둥근 사각형 (두 줄이어도 잘리지 않게) */
+  .question[data-long] { border-radius: calc(3 * var(--u)); padding-left: 5vw; padding-right: 5vw; }
   .zones { display: grid; grid-template-columns: 3fr 2fr; gap: 3vw; min-height: 0; padding-top: calc(2.6 * var(--u)); }
   .zone {
     position: relative; border: calc(.7 * var(--u)) solid; border-radius: calc(2.6 * var(--u)); min-height: 0;
@@ -1821,6 +1823,10 @@ function applyLangTexts() {
   const yes = isKo ? CONFIG.yesLabel : T.yes;
   const no = isKo ? CONFIG.noLabel : T.no;
   $('question').innerHTML = questionHtml(currentQuestion_());
+  // 질문이 길면 둥근 사각형으로, 아주 길면 글자를 조금 줄임
+  const qLen = [...currentQuestion_().replace(/\*/g, '')].length;
+  $('question').dataset.long = qLen > 26 ? '1' : '';
+  $('question').style.fontSize = qLen > 60 ? 'calc(3 * var(--u))' : (qLen > 40 ? 'calc(3.6 * var(--u))' : '');
   // 제목·부제·기관명: 외국어면 번역, 한국어면 대시보드 설정으로 되돌림
   const qk = questionKey_();
   const tt = (!isKo && qk && TITLE_I18N[qk]) ? TITLE_I18N[qk][LANG] : null;
