@@ -1826,15 +1826,19 @@ const QR_TEXT = {
 };
 // 큰 화면(행사장 화면)에서만 QR을 보여 줌. QR로 들어온 휴대폰 화면에서는 숨김
 function setupQr_() {
-  if (PREVIEW || !multiLangOn() || window.innerWidth < 700) return;
-  $('qrJoin').style.display = '';
-  if (!window.google || !google.script) return;
+  if (PREVIEW || window.innerWidth < 700) return;
+  const box = $('qrJoin');
+  box.style.display = '';
+  const fail = msg => { $('qrImg').removeAttribute('src'); $('qrText').textContent = msg; };
+  if (!window.google || !google.script) return fail('QR을 불러올 수 없습니다 (연결 확인)');
   google.script.run
     .withSuccessHandler(url => {
-      if (!url) return;
+      if (!url) return fail('QR 주소가 비어 있습니다');
       const full = url + '?s=' + encodeURIComponent(KEY);
       $('qrImg').src = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=' + encodeURIComponent(full);
+      $('qrText').textContent = QR_TEXT[LANG] || QR_TEXT.ko;
     })
+    .withFailureHandler(err => fail('QR 주소를 불러오지 못했습니다. 웹 앱을 새로 배포해 주세요'))
     .getAppUrl();
 }
 function showLangPick() {
