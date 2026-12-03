@@ -949,6 +949,11 @@
         // 버스 한 대를 도로 위 그림으로: 왼쪽 끝 = 20정거장 이상 전, 오른쪽 끝 = 복지관
         var BUS_ROUTE_LABEL = { '1302': '130', '1310': '131' };
         var BUS_SCALE_STOPS = 20;
+        var BUS_DISPLAY_FACTOR = 1.5;   // 로비 화면에 보이는 예상 시간만 1.5배로 길게 표시
+        function busDisplayStatus_(status) {
+            var m = String(status).match(/약 (\d+)분 후/);
+            return m ? '약 ' + Math.round(Number(m[1]) * BUS_DISPLAY_FACTOR) + '분 후' : String(status);
+        }
         function renderBusCards(items, from) {
             var box = document.getElementById('bus-list');
             box.innerHTML = '';
@@ -975,7 +980,7 @@
                         '<div class="bus-icon" style="left:' + x.toFixed(1) + '%"><i class="fa-solid fa-bus-simple"></i></div>' +
                         '<div class="bus-end"><i class="fa-solid fa-hospital"></i> 복지관' + (dir ? ' · ' + wxEscLobby(dir) : '') + '</div>' +
                     '</div>' +
-                    '<div class="bus-eta ' + etaClass + '">' + wxEscLobby(b.status) + '</div>';
+                    '<div class="bus-eta ' + etaClass + '">' + wxEscLobby(busDisplayStatus_(b.status)) + '</div>';
                 box.appendChild(card);
             });
         }
