@@ -84,6 +84,27 @@
             border-radius: 4px;
         }
     </style>
+    <style>
+        /* 복지관 앞 버스: 도로 위를 버스가 달려오는 모습 */
+        .bus-card { display: flex; align-items: center; gap: 18px; background: rgba(15, 23, 42, 0.7); border: 1px solid #1e293b; border-radius: 18px; padding: 12px 18px; }
+        .bus-info { flex: 0 0 300px; min-width: 0; }
+        .bus-route { display: inline-block; min-width: 72px; text-align: center; padding: 6px 10px; border-radius: 12px; background: #10b981; color: #fff; font-size: 26px; font-weight: 900; margin-right: 12px; vertical-align: middle; }
+        .bus-no { font-size: 22px; font-weight: 800; color: #f8fafc; vertical-align: middle; }
+        .bus-stop { font-size: 18px; color: #94a3b8; font-weight: 700; margin-top: 4px; }
+        .bus-track { position: relative; flex: 1 1 auto; height: 64px; }
+        .bus-road { position: absolute; left: 0; right: 0; top: 30px; height: 10px; border-radius: 6px; background: #334155;
+            background-image: repeating-linear-gradient(90deg, #fbbf24 0 18px, transparent 18px 36px);
+            background-size: 36px 10px; animation: busRoad 0.9s linear infinite; opacity: .85; }
+        .bus-stopdot { position: absolute; top: 27px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: #64748b; border: 3px solid #0f172a; }
+        .bus-icon { position: absolute; top: 4px; margin-left: -26px; font-size: 40px; color: #34d399; transition: left 0.9s ease; animation: busBob 0.8s ease-in-out infinite; }
+        .bus-end { position: absolute; right: 0; top: 0; font-size: 20px; font-weight: 900; color: #fbbf24; white-space: nowrap; }
+        .bus-eta { flex: 0 0 210px; text-align: right; font-size: 30px; font-weight: 900; color: #f8fafc; }
+        .bus-eta.near { color: #f87171; animation: busPulse 1s ease-in-out infinite; }
+        .bus-eta.arrived { color: #34d399; }
+        @keyframes busRoad { to { background-position: 36px 0; } }
+        @keyframes busBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+        @keyframes busPulse { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+    </style>
 </head>
 <body class="flex flex-col relative" style="background-color: #020617;">
 
@@ -233,6 +254,19 @@
                 <div id="week-list" class="flex-1 grid grid-cols-5 gap-3 my-2 items-stretch"></div>
             </div>
 
+            <!-- 복지관 앞 버스 도착 -->
+            <div id="busMode" class="absolute inset-0 p-4 flex flex-col justify-between mode-transition opacity-0 scale-95 pointer-events-none">
+                <div class="flex items-center justify-between mb-1">
+                    <span class="px-6 py-2 text-white border-2 border-emerald-400 rounded-2xl text-3xl font-black flex items-center gap-3" style="background-color: rgba(16, 185, 129, 0.2);">
+                        <i class="fa-solid fa-bus text-2xl"></i> 복지관 앞 버스 도착
+                    </span>
+                    <div class="text-lg text-gray-300 font-bold flex items-center gap-2">
+                        <span class="w-3.5 h-3.5 rounded-full bg-emerald-400"></span> 실시간 위치 기준
+                    </div>
+                </div>
+                <div id="bus-list" class="flex-1 flex flex-col justify-center gap-2.5 my-0.5 overflow-hidden"></div>
+            </div>
+
             <!-- 대형 로고 -->
             <div id="logoMode" class="absolute inset-0 p-4 flex items-center justify-center mode-transition opacity-0 scale-95 pointer-events-none">
                 <img src="https://lh3.googleusercontent.com/d/1IV2uScHVsv0g4eQt2V33yjtMZewVY5-X"
@@ -305,6 +339,7 @@
             news: [],
             press: [],
             forecast: [],
+            bus: null,
             systemMode: 'normal',
             operationalHours: "08:00 - 18:00",
             slideTimer: null
@@ -601,6 +636,7 @@
             if (Array.isArray(data.news)) state.news = data.news;
             if (Array.isArray(data.press)) state.press = data.press;
             if (Array.isArray(data.forecast)) state.forecast = data.forecast;
+            state.bus = data.bus || null;
 
             renderHeadlines();
             stepBottom();
@@ -910,6 +946,40 @@
         }
 
         // 5일 예보를 한 번에 보여줌 (오늘은 '오늘'로 표시)
+        // 버스 한 대를 도로 위 그림으로: 왼쪽 끝 = 20정거장 이상 전, 오른쪽 끝 = 복지관
+        var BUS_ROUTE_LABEL = { '1302': '130', '1310': '131' };
+        var BUS_SCALE_STOPS = 20;
+        function renderBusCards(items, from) {
+            var box = document.getElementById('bus-list');
+            box.innerHTML = '';
+            items.slice(from, from + 3).forEach(function (b) {
+                var left = Math.max(0, Math.min(BUS_SCALE_STOPS, b.left));
+                var x = 100 * (1 - left / BUS_SCALE_STOPS);
+                var dir = (String(b.target).match(/\((.*)\)/) || [])[1] || '';
+                var stopName = String(b.stop).replace(/^\S+\s*/, '');
+                var isNear = b.left <= 2;
+                var etaClass = b.left === 0 ? 'arrived' : (isNear ? 'near' : '');
+                var routeNo = BUS_ROUTE_LABEL[b.code] || b.code;
+                var far = b.left > BUS_SCALE_STOPS ? '<div class="text-base text-gray-400 font-bold">' + (b.left - BUS_SCALE_STOPS) + '정거장 더 전</div>' : '';
+                var card = document.createElement('div');
+                card.className = 'bus-card';
+                card.innerHTML =
+                    '<div class="bus-info"><div><span class="bus-route">' + wxEscLobby(routeNo) + '번</span>' +
+                    '<span class="bus-no">' + wxEscLobby(b.bus) + '</span></div>' +
+                    '<div class="bus-stop">' + wxEscLobby(stopName) + ' · ' + b.left + '정거장 전</div>' + far + '</div>' +
+                    '<div class="bus-track">' +
+                        '<div class="bus-road"></div>' +
+                        '<span class="bus-stopdot" style="left:0%"></span>' +
+                        '<span class="bus-stopdot" style="left:50%"></span>' +
+                        '<span class="bus-stopdot" style="left:100%"></span>' +
+                        '<div class="bus-icon" style="left:' + x.toFixed(1) + '%"><i class="fa-solid fa-bus-simple"></i></div>' +
+                        '<div class="bus-end"><i class="fa-solid fa-hospital"></i> 복지관' + (dir ? ' · ' + wxEscLobby(dir) : '') + '</div>' +
+                    '</div>' +
+                    '<div class="bus-eta ' + etaClass + '">' + wxEscLobby(b.status) + '</div>';
+                box.appendChild(card);
+            });
+        }
+
         function renderWeekCards(items) {
             var box = document.getElementById('week-list');
             box.innerHTML = '';
@@ -951,6 +1021,8 @@
               empty: function () { emptyMessage('schedule-list', '오늘 예정된 복지관 일정이 없습니다.'); } },
             { id: 'pressMode', items: function () { return state.press; }, pageSize: 2, render: renderPressCards,
               skipWhenEmpty: true },
+            { id: 'busMode', items: function () { return (state.bus && !state.bus.stale) ? state.bus.rows : []; }, pageSize: 3,
+              render: renderBusCards, skipWhenEmpty: true },
             { id: 'weatherMode', items: function () { return state.forecast; }, pageSize: 5,
               render: function (items) { renderWeekCards(items); }, skipWhenEmpty: true },
             { id: 'logoMode', logo: true }
