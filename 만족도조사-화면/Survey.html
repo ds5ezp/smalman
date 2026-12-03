@@ -1733,6 +1733,17 @@ const KFC_I18N = {
 function i18nFor_() {
   return /K\s*\.?\s*F\s*\.?\s*C/i.test(String(CONFIG.question || '')) ? KFC_I18N : null;
 }
+// 위쪽 제목·부제와 아래 기관명 번역 (K.F.C. 조사일 때만 씀)
+const KFC_TITLE = {
+  en: { lead: 'Satisfaction Survey', main: 'K.F.C. Festa', tail: '', sub: 'Please tell us what you think!' },
+  vi: { lead: 'Khảo sát', main: 'K.F.C. Festa', tail: '', sub: 'Bạn thấy chương trình hôm nay thế nào?' },
+  id: { lead: 'Survei', main: 'K.F.C. Festa', tail: '', sub: 'Bagaimana pendapat Anda tentang program hari ini?' },
+  bn: { lead: 'সন্তুষ্টি জরিপ', main: 'K.F.C. উৎসব', tail: '', sub: 'আজকের অনুষ্ঠান কেমন লাগল?' }
+};
+const ORG_I18N = {
+  en: 'Geoje Comprehensive Welfare Center', vi: 'Trung tâm Phúc lợi Tổng hợp Geoje',
+  id: 'Pusat Kesejahteraan Terpadu Geoje', bn: 'গেজে কম্প্রিহেনসিভ ওয়েলফেয়ার সেন্টার'
+};
 // 화면 문구 번역 (ko 는 대시보드에서 입력한 내용을 그대로 씀)
 const LANG_TEXT = {
   en: { voice: 'en', yes: 'Yes', no: 'No', ghost: 'Drop here!',
@@ -1771,6 +1782,17 @@ function applyLangTexts() {
   const yes = isKo ? CONFIG.yesLabel : T.yes;
   const no = isKo ? CONFIG.noLabel : T.no;
   $('question').innerHTML = questionHtml(currentQuestion_());
+  // 제목·부제·기관명: 외국어면 번역, 한국어면 대시보드 설정으로 되돌림
+  const tt = (!isKo && i18nFor_()) ? KFC_TITLE[LANG] : null;
+  const head = tt || { lead: CONFIG.titleLead, main: CONFIG.titleMain, tail: CONFIG.titleTail, sub: CONFIG.subTitle };
+  $('titleNo').textContent = head.lead;
+  $('titleMain').innerHTML = [...head.main].map((ch, i) =>
+    `<span class="ch" style="animation-delay:${i * .12}s">${ch === ' ' ? '&nbsp;' : escHtml(ch)}</span>`).join('');
+  $('titleTail').textContent = head.tail;
+  $('titleTail').style.display = head.tail ? '' : 'none';
+  $('subTitle').textContent = head.sub;
+  $('subTitle').style.visibility = head.sub ? '' : 'hidden';
+  $('orgName').textContent = (!isKo && ORG_I18N[LANG]) ? ORG_I18N[LANG] : CONFIG.orgName;
   $('yesLabel').innerHTML = `<span class="lbl-text">${escHtml(yes)}</span><b class="lbl-en">${isKo ? 'Yes!' : escHtml(yes) + '!'}</b>`;
   $('noLabel').innerHTML = `<span class="lbl-text">${escHtml(no)}</span><b class="lbl-en">${isKo ? 'No!' : escHtml(no) + '!'}</b>`;
   $('aYesLabel').textContent = yes;
