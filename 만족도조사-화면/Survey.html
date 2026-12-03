@@ -1723,14 +1723,16 @@ window.addEventListener('online', flushSoon);
 
 // ===================== 여러 언어 (K.F.C. 페스타 등 외국인 참석자용) =====================
 // 질문(한국어 원문)을 키로 해서 언어별 번역을 넣음. 대시보드에서 질문을 이 문장과 똑같이 입력하면 언어 선택 화면이 켜짐
-const QUESTION_I18N = {
-  'K.F.C. 페스타 프로그램에 만족하셨나요?': {
-    en: 'Are you satisfied with the K.F.C. Festa programs?',
-    vi: 'Bạn có hài lòng với các chương trình của K.F.C. Festa không?',
-    id: 'Apakah Anda puas dengan program K.F.C. Festa?',
-    bn: 'K.F.C. উৎসবের অনুষ্ঠানগুলোতে আপনি কি সন্তুষ্ট?'
-  }
+// 질문에 'K.F.C' 가 들어 있으면 이 번역을 씀 (띄어쓰기·문장이 조금 달라도 됨)
+const KFC_I18N = {
+  en: 'Are you satisfied with the K.F.C. Festa programs?',
+  vi: 'Bạn có hài lòng với các chương trình của K.F.C. Festa không?',
+  id: 'Apakah Anda puas dengan program K.F.C. Festa?',
+  bn: 'K.F.C. উৎসবের অনুষ্ঠানগুলোতে আপনি কি সন্তুষ্ট?'
 };
+function i18nFor_() {
+  return /K\s*\.?\s*F\s*\.?\s*C/i.test(String(CONFIG.question || '')) ? KFC_I18N : null;
+}
 // 화면 문구 번역 (ko 는 대시보드에서 입력한 내용을 그대로 씀)
 const LANG_TEXT = {
   en: { voice: 'en', yes: 'Yes', no: 'No', ghost: 'Drop here!',
@@ -1744,9 +1746,9 @@ const LANG_TEXT = {
 };
 let LANG = 'ko';   // 지금 참석자가 고른 언어 (끝나면 다시 고르게 함)
 
-function multiLangOn() { return !!QUESTION_I18N[String(CONFIG.question || '').trim()]; }
+function multiLangOn() { return !!i18nFor_(); }
 function currentQuestion_() {
-  const tr = QUESTION_I18N[String(CONFIG.question || '').trim()];
+  const tr = i18nFor_();
   return (LANG !== 'ko' && tr && tr[LANG]) ? tr[LANG] : CONFIG.question;
 }
 function thanksList_(zone) {
