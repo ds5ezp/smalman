@@ -1088,13 +1088,9 @@
 
         // 지금 패널의 현재 페이지를 그리고, 다음 페이지 또는 다음 패널로 넘어가는 시간을 맞춤
         // 버스 패널일 때는 위 뉴스 칸까지 합쳐서 아래 영역을 크게 씀
+        // 높이는 그대로 두고(위 행사소식 칸을 침범하지 않음), 뉴스 제목 줄만 숨겨서 그 자리를 씀
         function setBottomExpanded(on) {
-            var bc = document.getElementById('bottomContainer');
             var hl = document.getElementById('headlinePanel');
-            if (bc) {
-                bc.style.transition = 'height 0.6s ease';
-                bc.style.height = on ? '74vh' : '36vh';
-            }
             if (hl) hl.style.display = on ? 'none' : '';
         }
 
