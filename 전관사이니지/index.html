@@ -957,7 +957,7 @@
         function renderBusCards(items, from) {
             var box = document.getElementById('bus-list');
             box.innerHTML = '';
-            items.slice(from, from + 2).forEach(function (b) {
+            items.slice(from, from + 3).forEach(function (b) {
                 var left = Math.max(0, Math.min(BUS_SCALE_STOPS, b.left));
                 var x = 100 * (1 - left / BUS_SCALE_STOPS);
                 var dir = (String(b.target).match(/\((.*)\)/) || [])[1] || '';
@@ -1026,7 +1026,7 @@
               empty: function () { emptyMessage('schedule-list', '오늘 예정된 복지관 일정이 없습니다.'); } },
             { id: 'pressMode', items: function () { return state.press; }, pageSize: 2, render: renderPressCards,
               skipWhenEmpty: true },
-            { id: 'busMode', items: function () { return (state.bus && !state.bus.stale) ? state.bus.rows : []; }, pageSize: 2,
+            { id: 'busMode', items: function () { return (state.bus && !state.bus.stale) ? state.bus.rows : []; }, pageSize: 3,
               render: renderBusCards, skipWhenEmpty: true },
             { id: 'weatherMode', items: function () { return state.forecast; }, pageSize: 5,
               render: function (items) { renderWeekCards(items); }, skipWhenEmpty: true },
@@ -1085,6 +1085,17 @@
         }
 
         // 지금 패널의 현재 페이지를 그리고, 다음 페이지 또는 다음 패널로 넘어가는 시간을 맞춤
+        // 버스 패널일 때는 위 뉴스 칸까지 합쳐서 아래 영역을 크게 씀
+        function setBottomExpanded(on) {
+            var bc = document.getElementById('bottomContainer');
+            var hl = document.getElementById('headlinePanel');
+            if (bc) {
+                bc.style.transition = 'height 0.6s ease';
+                bc.style.height = on ? '74vh' : '36vh';
+            }
+            if (hl) hl.style.display = on ? 'none' : '';
+        }
+
         function stepBottom() {
             if (savingActive) return;
             BOTTOM_PANELS.forEach(function (p, i) {
@@ -1092,6 +1103,8 @@
             });
 
             var panel = BOTTOM_PANELS[bottom.index];
+            // 버스 패널이 비어 있으면 건너뛰므로, 실제로 보일 때만 크게 씀
+            if (panel.id !== 'busMode' || panel.items().length) setBottomExpanded(panel.id === 'busMode');
             if (panel.logo) return runBottom(BOTTOM_HOLD_MS, nextBottomPanel);
 
             var items = panel.items();
