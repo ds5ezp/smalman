@@ -1743,8 +1743,9 @@ const KFC_I18N = {
 // 질문 종류 찾기: K.F.C 문구가 있으면 'kfc', '다른 나라의 문화를 이해' 문구가 있으면 'culture'
 function questionKey_() {
   const t = String(CONFIG.question || '').replace(/\s+/g, '');
-  if (/K\.?F\.?C/i.test(t)) return 'kfc';
+  // '다른 나라의 문화' 질문을 먼저 확인 (K.F.C. 문구가 같이 있어도 이 질문으로 봄)
   if (t.indexOf('다른나라의문화를이해') !== -1) return 'culture';
+  if (/K\.?F\.?C/i.test(t) && t.indexOf('만족') !== -1) return 'kfc';
   return null;
 }
 const QUESTION_I18N = {
