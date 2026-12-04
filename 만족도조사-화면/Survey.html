@@ -1762,11 +1762,12 @@ function i18nFor_() {
   return k ? QUESTION_I18N[k] : null;
 }
 // 위쪽 제목·부제와 아래 기관명 번역 (K.F.C. 조사일 때만 씀)
+// 큰 제목 K.F.C. / 그 아래 줄 페스타 만족도 조사 (외국어 화면)
 const KFC_TITLE = {
-  en: { lead: 'Satisfaction Survey', main: 'K.F.C. Festa', tail: '', sub: 'Please tell us what you think!' },
-  vi: { lead: 'Khảo sát', main: 'K.F.C. Festa', tail: '', sub: 'Bạn thấy chương trình hôm nay thế nào?' },
-  id: { lead: 'Survei', main: 'K.F.C. Festa', tail: '', sub: 'Bagaimana pendapat Anda tentang program hari ini?' },
-  bn: { lead: 'সন্তুষ্টি জরিপ', main: 'K.F.C. উৎসব', tail: '', sub: 'আজকের অনুষ্ঠান কেমন লাগল?' }
+  en: { lead: '', main: 'K.F.C.', tail: 'Festa Satisfaction Survey', sub: '' },
+  vi: { lead: '', main: 'K.F.C.', tail: 'Khảo sát hài lòng Festa', sub: '' },
+  id: { lead: '', main: 'K.F.C.', tail: 'Survei Kepuasan Festa', sub: '' },
+  bn: { lead: '', main: 'K.F.C.', tail: 'ফেস্টা সন্তুষ্টি জরিপ', sub: '' }
 };
 // 질문 종류별 제목·부제 번역
 const TITLE_I18N = {
@@ -1840,7 +1841,9 @@ function applyLangTexts() {
   $('titleMain').innerHTML = [...head.main].map((ch, i) =>
     `<span class="ch" style="animation-delay:${i * .12}s">${ch === ' ' ? (isKo ? '&nbsp;' : ' ') : escHtml(ch)}</span>`).join('');
   $('titleTail').textContent = head.tail;
-  $('titleTail').style.display = head.tail ? '' : 'none';
+  // 외국어 제목에서는 아래 줄로 내려보냄
+  $('titleTail').style.display = head.tail ? (tt ? 'block' : '') : 'none';
+  if (tt) $('titleTail').style.margin = '0';
   $('subTitle').textContent = head.sub;
   $('subTitle').style.visibility = head.sub ? '' : 'hidden';
   $('orgName').textContent = (!isKo && ORG_I18N[LANG]) ? ORG_I18N[LANG] : CONFIG.orgName;
