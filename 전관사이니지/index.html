@@ -91,13 +91,13 @@
         .bus-route { display: inline-block; min-width: 96px; text-align: center; padding: 8px 12px; border-radius: 14px; background: #10b981; color: #fff; font-size: 38px; font-weight: 900; margin-right: 14px; vertical-align: middle; }
         .bus-no { font-size: 34px; font-weight: 900; color: #f8fafc; vertical-align: middle; }
         .bus-stop { font-size: 28px; color: #e2e8f0; font-weight: 800; margin-top: 6px; line-height: 1.3; }
-        .bus-track { position: relative; flex: 1 1 auto; height: 84px; }
-        .bus-road { position: absolute; left: 0; right: 0; top: 30px; height: 10px; border-radius: 6px; background: #334155;
+        .bus-track { position: relative; flex: 1 1 auto; height: 104px; }
+        .bus-road { position: absolute; left: 0; right: 0; top: 36px; height: 10px; border-radius: 6px; background: #334155;
             background-image: repeating-linear-gradient(90deg, #fbbf24 0 18px, transparent 18px 36px);
             background-size: 36px 10px; animation: busRoad 0.9s linear infinite; opacity: .85; }
-        .bus-stopdot { position: absolute; top: 27px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: #64748b; border: 3px solid #0f172a; }
+        .bus-stopdot { position: absolute; top: 33px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: #64748b; border: 3px solid #0f172a; }
         .bus-icon { position: absolute; top: 4px; margin-left: -34px; font-size: 54px; color: #34d399; transition: left 0.9s ease; animation: busBob 0.8s ease-in-out infinite; }
-        .bus-end { position: absolute; right: 0; top: 0; font-size: 28px; font-weight: 900; color: #fbbf24; white-space: nowrap; }
+        .bus-end { position: absolute; right: 0; top: 74px; font-size: 28px; font-weight: 900; color: #fbbf24; white-space: nowrap; }
         .bus-eta { flex: 0 0 260px; text-align: right; font-size: 44px; font-weight: 900; color: #f8fafc; line-height: 1.2; }
         .bus-eta.near { color: #f87171; animation: busPulse 1s ease-in-out infinite; }
         .bus-eta.arrived { color: #34d399; }
@@ -257,8 +257,8 @@
             <!-- 복지관 앞 버스 도착 -->
             <div id="busMode" class="absolute inset-0 p-4 flex flex-col justify-between mode-transition opacity-0 scale-95 pointer-events-none">
                 <div class="flex items-center justify-between mb-1">
-                    <span class="px-6 py-2 text-white border-2 border-emerald-400 rounded-2xl text-3xl font-black flex items-center gap-3" style="background-color: rgba(16, 185, 129, 0.2);">
-                        <i class="fa-solid fa-bus text-2xl"></i> 복지관 앞 시내버스 도착정보
+                    <span class="px-4 py-1 text-white border-2 border-emerald-400 rounded-xl text-2xl font-black flex items-center gap-2" style="background-color: rgba(16, 185, 129, 0.2);">
+                        <i class="fa-solid fa-bus"></i> 복지관 앞 시내버스 도착정보
                     </span>
                     <div class="text-lg text-gray-300 font-bold flex items-center gap-2">
                         <span class="w-3.5 h-3.5 rounded-full bg-emerald-400"></span> 실시간 위치 기준
