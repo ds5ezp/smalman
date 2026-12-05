@@ -278,6 +278,32 @@ function byName(a, b) {
 }
 
 // 1. 대시보드 데이터 통합 반환 (화면에서 60초마다 호출)
+// 복지관 앞 버스 도착 (정류장 스프레드시트의 '복지관도착계산' 탭)
+const BUS_ARRIVAL_SHEET_ID = '1SXeX2gTf3gPm_41YDfI_cAQxLrHNGCBXpBqBPw0-52Q';
+const BUS_ARRIVAL_TAB = '복지관도착계산';
+
+function getBusArrivalForLobby_() {
+  const empty = { rows: [], checkedAt: '', stale: true };
+  try {
+    const sh = SpreadsheetApp.openById(BUS_ARRIVAL_SHEET_ID).getSheetByName(BUS_ARRIVAL_TAB);
+    if (!sh || sh.getLastRow() < 2) return empty;
+    const values = sh.getRange(2, 1, sh.getLastRow() - 1, 8).getDisplayValues();
+    const checkedAt = String(values[0][7] || '').trim();
+    const toSec = s => { const m = s.match(/^(\d{1,2}):(\d{2}):(\d{2})$/); return m ? (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) : null; };
+    const calc = toSec(checkedAt);
+    const nowS = toSec(Utilities.formatDate(new Date(), 'Asia/Seoul', 'HH:mm:ss'));
+    const age = calc === null || nowS === null ? null : (nowS - calc + 86400) % 86400;
+    const rows = values.filter(r => String(r[0]).trim() !== '').map(r => ({
+      target: String(r[0]).trim(), bus: String(r[1]).trim(), code: String(r[2]).trim(),
+      stop: String(r[3]).trim(), left: Number(r[4]) || 0, status: String(r[6]).trim()
+    }));
+    return { rows: rows, checkedAt: checkedAt, stale: age === null || age > 300 };
+  } catch (e) {
+    console.error('복지관 버스 도착 읽기 에러: ' + e.toString());
+    return empty;
+  }
+}
+
 function getDashboardData() {
   let systemMode = "normal";
   let emergencyMsg = "";
@@ -327,6 +353,7 @@ function getDashboardData() {
     press: getPressItems(),
     operationalHours: operationalHours,
     forecast: getForecast(),
+    bus: getBusArrivalForLobby_(),
     promo: getPromo(),
     shuttleMap: getSettingByLabel('셔틀 지도 표시').toUpperCase() === 'ON',
     shuttleLead: shuttleLead_(),

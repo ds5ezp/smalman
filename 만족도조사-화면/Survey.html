@@ -6,7 +6,7 @@
 <title>만족도 조사</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Jua&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Jua&family=Do+Hyeon&family=Gowun+Dodum&family=Gowun+Batang&family=Nanum+Pen+Script&family=Gamja+Flower&family=Song+Myung&family=Yeon+Sung&family=Single+Day&display=swap" rel="stylesheet">
 <style>
   :root {
     --u: min(1vh, 1vw);
@@ -112,6 +112,8 @@
     box-shadow: inset 0 calc(-.5 * var(--u)) 0 rgba(0,0,0,.05);
   }
   .question b { color: var(--green-dark); font-weight: 400; }
+  /* 긴 질문은 알약 모양 대신 둥근 사각형 (두 줄이어도 잘리지 않게) */
+  .question[data-long] { border-radius: calc(3 * var(--u)); padding-left: 5vw; padding-right: 5vw; }
   .zones { display: grid; grid-template-columns: 3fr 2fr; gap: 3vw; min-height: 0; padding-top: calc(2.6 * var(--u)); }
   .zone {
     position: relative; border: calc(.7 * var(--u)) solid; border-radius: calc(2.6 * var(--u)); min-height: 0;
@@ -464,6 +466,19 @@
     .tray .hint { grid-column: auto; max-width: 9em; font-size: calc(2.8 * var(--u)); }
     .src { width: calc(9.5 * var(--u)); height: calc(9.5 * var(--u)); }
   }
+  /* 언어 선택 (K.F.C. 페스타 등 외국인 참석자용) */
+  .lang-pick { position: fixed; inset: 0; z-index: 60; display: none; flex-direction: column; align-items: center; justify-content: center; gap: calc(2.5 * var(--u)); background: rgba(255, 255, 255, .97); padding: 4vw; text-align: center; }
+  .lang-pick.show { display: flex; }
+  .lang-pick h2 { margin: 0; font-size: calc(6 * var(--u)); color: var(--ink); font-weight: 400; font-family: var(--title-font); }
+  .lang-pick .sub { font-size: calc(3 * var(--u)); color: #666; margin-bottom: calc(2 * var(--u)); }
+  .lang-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(2.5 * var(--u)); width: min(92vw, calc(130 * var(--u))); }
+  .lang-btn { border: 0; border-radius: calc(4 * var(--u)); background: #fff; box-shadow: 0 6px 18px rgba(0, 0, 0, .12); padding: calc(3.5 * var(--u)) 2vw; font-size: calc(5 * var(--u)); font-weight: 800; color: var(--ink); cursor: pointer; }
+  .lang-btn:active { transform: scale(.98); }
+  .lang-btn.wide { grid-column: 1 / -1; }
+  /* 휴대폰으로 참여하는 QR (행사장 화면 오른쪽 위) */
+  .qr-join { position: fixed; top: calc(2 * var(--u)); right: calc(2 * var(--u)); z-index: 5; width: calc(22 * var(--u)); background: #fff; border-radius: calc(2.5 * var(--u)); padding: calc(1.4 * var(--u)); box-shadow: 0 6px 18px rgba(0, 0, 0, .14); text-align: center; display: none; }
+  .qr-join img { width: 100%; display: block; }
+  .qr-join .qr-text { font-size: calc(2.4 * var(--u)); font-weight: 800; color: var(--ink); margin-top: calc(.8 * var(--u)); line-height: 1.25; word-break: keep-all; }
 </style>
 </head>
 <body>
@@ -606,7 +621,7 @@
       </section>
     </div>
     <div class="tray" id="tray">
-      <div class="hint">마음에 드는 스티커를 <em>꾹 눌러 끌어다</em> 붙여주세요 <span class="arrow"></span></div>
+      <div class="hint" id="hintText">마음에 드는 스티커를 <em>꾹 눌러 끌어다</em> 붙여주세요 <span class="arrow"></span></div>
     </div>
   </main>
 
@@ -618,6 +633,21 @@
 
 <!-- 미리보기 표시 / 종료된 조사 -->
 <div class="preview-badge" id="previewBadge">미리보기 · 붙여도 결과에 저장되지 않습니다</div>
+<div class="qr-join" id="qrJoin">
+  <img id="qrImg" alt="QR">
+  <div class="qr-text" id="qrText"></div>
+</div>
+<div class="lang-pick" id="langPick">
+  <h2>Choose your language</h2>
+  <div class="sub">언어를 고르세요 · Chọn ngôn ngữ · Pilih bahasa · ভাষা বাছুন</div>
+  <div class="lang-btns">
+    <button class="lang-btn" data-lang="en">English</button>
+    <button class="lang-btn" data-lang="vi">Tiếng Việt</button>
+    <button class="lang-btn" data-lang="id">Bahasa Indonesia</button>
+    <button class="lang-btn" data-lang="bn">বাংলা</button>
+    <button class="lang-btn wide" data-lang="ko">한국어</button>
+  </div>
+</div>
 <div class="closed" id="closed">
   <div class="closed-box">
     <div class="closed-emoji"><svg viewBox="0 0 100 100"><use href="#s-smile"/></svg></div>
@@ -698,6 +728,47 @@ const TEMPLATE_FIXED = {
   custom: {}
 };
 const BUILTIN_STICKERS = ['heart', 'pinkheart', 'star', 'smile', 'flower', 'thumb', 'clover', 'blueheart', 'snowflake', 'maple', 'sun', 'gift', 'balloon'];
+// 글씨체: 제목과 본문에 함께 적용. 기본은 현재 화면의 글씨체
+const FONT_OPTIONS = {
+  'default': { title: "'Black Han Sans', 'Malgun Gothic', sans-serif", body: "'Jua', 'Malgun Gothic', sans-serif" },
+  'do-hyeon': { title: "'Do Hyeon', 'Malgun Gothic', sans-serif", body: "'Do Hyeon', 'Malgun Gothic', sans-serif" },
+  'gowun-dodum': { title: "'Gowun Dodum', 'Malgun Gothic', sans-serif", body: "'Gowun Dodum', 'Malgun Gothic', sans-serif" },
+  'gowun-batang': { title: "'Gowun Batang', 'Batang', serif", body: "'Gowun Batang', 'Batang', serif" },
+  'song-myung': { title: "'Song Myung', 'Batang', serif", body: "'Song Myung', 'Batang', serif" },
+  'yeon-sung': { title: "'Yeon Sung', 'Malgun Gothic', sans-serif", body: "'Yeon Sung', 'Malgun Gothic', sans-serif" },
+  'nanum-pen': { title: "'Nanum Pen Script', 'Malgun Gothic', sans-serif", body: "'Nanum Pen Script', 'Malgun Gothic', sans-serif" },
+  'gamja': { title: "'Gamja Flower', 'Malgun Gothic', sans-serif", body: "'Gamja Flower', 'Malgun Gothic', sans-serif" },
+  'single-day': { title: "'Single Day', 'Malgun Gothic', sans-serif", body: "'Single Day', 'Malgun Gothic', sans-serif" }
+};
+// 배경 프리셋 (서버 목록과 같은 이름을 써야 함)
+const BG_PRESETS = {
+  sunset: 'linear-gradient(135deg, #ff9a8b 0%, #ff6a88 55%, #ff99ac 100%)',
+  mint: 'linear-gradient(135deg, #d4fc79 0%, #96e6a1 100%)',
+  sky: 'linear-gradient(180deg, #a1c4fd 0%, #c2e9fb 100%)',
+  forest: 'linear-gradient(135deg, #134e5e 0%, #71b280 100%)',
+  spring: 'radial-gradient(circle at 20% 30%, #ffd6e7 0 18%, transparent 19%), radial-gradient(circle at 80% 70%, #d6f5ff 0 22%, transparent 23%), #fff7fb',
+  ocean: 'linear-gradient(180deg, #2193b0 0%, #6dd5ed 100%)',
+  autumn: 'linear-gradient(135deg, #f6d365 0%, #fda085 100%)',
+  winter: 'linear-gradient(180deg, #e0eafc 0%, #cfdef3 100%)',
+  night: 'linear-gradient(180deg, #0f2027 0%, #2c5364 100%)',
+  party: 'repeating-conic-gradient(#ffd166 0 15deg, #ef476f 15deg 30deg, #06d6a0 30deg 45deg, #118ab2 45deg 60deg)',
+  gold: 'linear-gradient(135deg, #f7e7a3 0%, #d4a94a 100%)',
+  pastel: 'linear-gradient(135deg, #ffecd2 0%, #fcb69f 100%)',
+  thanks: 'linear-gradient(180deg, #fff1eb 0%, #ace0f9 100%)',
+  paper: 'linear-gradient(180deg, #fbfaf7 0%, #f3efe6 100%)'
+};
+// 배경 종류 정리: 기본 무늬, 업로드 사진, 외부 주소, 프리셋(preset:이름)만 허용
+function normBgPattern_(p) {
+  p = String(p || '');
+  if (['plain', 'dots', 'grid', 'stripes', 'image', 'url'].indexOf(p) !== -1) return p;
+  if (p.indexOf('preset:') === 0 && BG_PRESETS[p.slice(7)]) return p;
+  return 'dots';
+}
+// 외부 배경 주소는 https 만 허용 (따옴표·괄호 등이 있으면 CSS가 깨지거나 악용될 수 있어 막음)
+function normUrl_(u) {
+  u = String(u || '').trim();
+  return /^https:\/\/[^\s"'()<>\\]{8,500}$/.test(u) ? u : '';
+}
 // 직접 꾸미기 설정 정리 (빈 값은 축제 템플릿과 같은 기본값)
 function normDesign(d) {
   d = d || {};
@@ -715,14 +786,19 @@ function normDesign(d) {
       ink: hex(pal.ink) || '#4a3b33', bg: hex(pal.bg) || '#fffaf3'
     },
     background: {
-      pattern: ['plain', 'dots', 'grid', 'stripes', 'image'].indexOf(d.background && d.background.pattern) !== -1 ? d.background.pattern : 'dots',
-      imageId: (d.background && d.background.imageId) || ''
+      pattern: normBgPattern_(d.background && d.background.pattern),
+      imageId: (d.background && d.background.imageId) || '',
+      url: normUrl_(d.background && d.background.url)
     },
+    font: FONT_OPTIONS[d.font] ? d.font : 'default',
     deco: {
       bunting: deco.bunting !== false, burst: deco.burst !== false, confetti: deco.confetti !== false,
       chars: !!deco.chars, snow: !!deco.snow, petals: !!deco.petals, hearts: !!deco.hearts
     },
-    stickers: { builtin: builtin, custom: custom },
+    stickers: {
+      builtin: builtin, custom: custom,
+      customOn: Array.isArray(st.customOn) ? st.customOn.filter(x => custom.indexOf(x) !== -1) : custom.slice()
+    },
     ratio: { '1:1': '1fr 1fr', '3:2': '3fr 2fr', '2:1': '2fr 1fr' }[d.ratio] || '3fr 2fr'
   };
 }
@@ -742,7 +818,7 @@ function buildConfig(st) {
     : ['SunHi', 'InJoon', 'Natural', 'Online', 'Google', 'Heami'];
   c.design = normDesign(c.design);
   c.stickers = st.template === 'custom'
-    ? c.design.stickers.builtin.concat(c.design.stickers.custom.map((_, i) => 'u' + i))
+    ? c.design.stickers.builtin.concat(c.design.stickers.customOn.map((_, i) => 'u' + i))
     : BUILTIN_STICKERS.slice(0, 8);
   c.maxSimultaneous = 10;
   c.adminHoldMs = 3000;
@@ -782,11 +858,12 @@ function renderTexts() {
   $('orgName').textContent = CONFIG.orgName;
   applyDesign();
   buildTray();
+  applyLangTexts();
 }
 
 // ---------- 직접 꾸미기 ----------
 // 대시보드에 올린 그림(상단 그림·배경 사진·스티커)은 서버에서 한 번 받아 기억해 둠
-const imgCache = {}, imgWait = {};
+const imgCache = Object.assign({}, (BOOT && BOOT.images) || {}), imgWait = {};
 const BLANK_IMG = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 function loadImage(id, cb) {
   if (!id) return;
@@ -794,7 +871,7 @@ function loadImage(id, cb) {
   (imgWait[id] = imgWait[id] || []).push(cb);
   if (imgWait[id].length > 1 || !window.google || !google.script) return;
   google.script.run
-    .withSuccessHandler(d => { if (d) imgCache[id] = d; (imgWait[id] || []).forEach(f => d && f(d)); delete imgWait[id]; })
+    .withSuccessHandler(d => { if (d) imgCache[id] = d; else console.warn('[그림] 서버가 빈 응답을 보냄: ' + id); (imgWait[id] || []).forEach(f => d && f(d)); delete imgWait[id]; })
     .withFailureHandler(() => { delete imgWait[id]; })
     .getImage(KEY, id);
 }
@@ -805,7 +882,7 @@ function mix(a, b, t) {
   return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('');
 }
 const DESIGN_VARS = ['--main', '--main-dark', '--green', '--green-dark', '--green-soft', '--orange', '--orange-dark', '--orange-line', '--orange-soft',
-  '--ink', '--head-top', '--head-bottom', '--head-line', '--tray-bg', '--tray-line', '--ratio'];
+  '--ink', '--head-top', '--head-bottom', '--head-line', '--tray-bg', '--tray-line', '--ratio', '--title-font', '--body-font'];
 function applyDesign() {
   const b = document.body;
   const custom = CONFIG.template === 'custom';
@@ -823,6 +900,9 @@ function applyDesign() {
     '--head-line': mix(p.main, '#ffffff', .6), '--tray-bg': mix(p.main, '#ffffff', .92), '--tray-line': mix(p.main, '#ffffff', .5), '--ratio': d.ratio
   };
   Object.keys(vars).forEach(k => b.style.setProperty(k, vars[k]));
+  const font = FONT_OPTIONS[d.font] || FONT_OPTIONS['default'];
+  b.style.setProperty('--title-font', font.title);
+  b.style.setProperty('--body-font', font.body);
   // 배경
   const line = mix(p.bg, p.ink, .1);
   b.style.backgroundColor = p.bg;
@@ -835,6 +915,12 @@ function applyDesign() {
     b.style.backgroundSize = 'calc(4.2 * var(--u)) calc(4.2 * var(--u))';
   } else if (bg.pattern === 'stripes') {
     b.style.backgroundImage = `repeating-linear-gradient(45deg, ${line} 0 calc(1.2 * var(--u)), transparent calc(1.2 * var(--u)) calc(3.6 * var(--u)))`;
+  } else if (bg.pattern.indexOf('preset:') === 0) {
+    b.style.backgroundImage = BG_PRESETS[bg.pattern.slice(7)];
+  } else if (bg.pattern === 'url' && bg.url) {
+    b.style.backgroundImage = `url("${bg.url}")`;
+    b.style.backgroundSize = 'cover';
+    b.style.backgroundPosition = 'center';
   } else if (bg.pattern === 'image' && bg.imageId) {
     loadImage(bg.imageId, src => {
       if (CONFIG.template !== 'custom' || CONFIG.design.background.imageId !== bg.imageId) return;
@@ -922,7 +1008,7 @@ drawBunting();
 function svgFor(type) {
   const m = /^u(\d)$/.exec(type);
   if (!m) return `<svg viewBox="0 0 100 100"><use href="#s-${type}"/></svg>`;
-  const id = (CONFIG.design && CONFIG.design.stickers.custom[Number(m[1])]) || '';
+  const id = (CONFIG.design && CONFIG.design.stickers.customOn[Number(m[1])]) || '';
   if (id && !imgCache[id]) loadImage(id, src => document.querySelectorAll(`img[data-u="${type}"]`).forEach(i => { i.src = src; }));
   return `<img data-u="${type}" alt="" src="${imgCache[id] || BLANK_IMG}">`;
 }
@@ -1150,7 +1236,7 @@ if (HAS_POINTER) {
 }
 
 function showToast(x, y, zone) {
-  const list = zone === 'yes' ? CONFIG.thanksYes : CONFIG.thanksNo;
+  const list = thanksList_(zone);
   const color = zone === 'yes' ? 'var(--yes-text)' : 'var(--no-text)';
   const t = document.createElement('div');
   t.className = 'toast';
@@ -1394,6 +1480,7 @@ function armIdle() {
     // 관리자 메뉴·터치 확인 중이거나 누가 끌고 있으면 기다렸다가 다시
     if (adminBg.classList.contains('open') || tcheck.classList.contains('open') || drags.size) return armIdle();
     if ($('closed').classList.contains('show')) return armIdle();
+    if (multiLangOn()) return showLangPick();   // 언어 선택 조사는 다음 참석자를 위해 언어 선택 화면으로
     runDemo();
   }, CONFIG.idleSec * 1000);
 }
@@ -1490,13 +1577,15 @@ function speak(text, isDemo, key) {
     voicePlaying = file;
     return;
   }
-  if (!window.speechSynthesis || !koVoice) return;
+  if (!window.speechSynthesis) return;
+  const vv = voiceFor_();
+  if (!vv) return;   // 해당 언어 음성이 없으면 소리 없이 글자만 보여 줌
   const clean = text.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}️‍✦]/gu, '').replace(/\s+/g, ' ').trim();
   if (!clean) return;
   const u = new SpeechSynthesisUtterance(clean);
-  try { u.voice = koVoice; } catch (e) {}
+  try { u.voice = vv; } catch (e) {}
   // 높낮이는 그대로, 빠르기는 살짝 느리게 → 덜 기계적으로 들림
-  u.lang = koVoice.lang || 'ko-KR'; u.rate = isDemo ? .92 : .97; u.pitch = 1; u.volume = isDemo ? .85 : 1;
+  u.lang = vv.lang || 'ko-KR'; u.rate = isDemo ? .92 : .97; u.pitch = 1; u.volume = isDemo ? .85 : 1;
   speechSynthesis.speak(u);
 }
 
@@ -1642,7 +1731,176 @@ setInterval(flush, 8000);
 setInterval(poll, 20000);
 window.addEventListener('online', flushSoon);
 
+// ===================== 여러 언어 (K.F.C. 페스타 등 외국인 참석자용) =====================
+// 질문(한국어 원문)을 키로 해서 언어별 번역을 넣음. 대시보드에서 질문을 이 문장과 똑같이 입력하면 언어 선택 화면이 켜짐
+// 질문에 'K.F.C' 가 들어 있으면 이 번역을 씀 (띄어쓰기·문장이 조금 달라도 됨)
+const KFC_I18N = {
+  en: 'Are you satisfied with the K.F.C. Festa programs?',
+  vi: 'Bạn có hài lòng với các chương trình của K.F.C. Festa không?',
+  id: 'Apakah Anda puas dengan program K.F.C. Festa?',
+  bn: 'K.F.C. উৎসবের অনুষ্ঠানগুলোতে আপনি কি সন্তুষ্ট?'
+};
+// 질문 종류 찾기: K.F.C 문구가 있으면 'kfc', '다른 나라의 문화를 이해' 문구가 있으면 'culture'
+function questionKey_() {
+  const t = String(CONFIG.question || '').replace(/\s+/g, '');
+  // '다른 나라의 문화' 질문을 먼저 확인 (K.F.C. 문구가 같이 있어도 이 질문으로 봄)
+  if (t.indexOf('다른나라의문화를이해') !== -1) return 'culture';
+  if (/K\.?F\.?C/i.test(t) && t.indexOf('만족') !== -1) return 'kfc';
+  return null;
+}
+const QUESTION_I18N = {
+  kfc: KFC_I18N,
+  culture: {
+    en: 'This K.F.C. event helped me understand the cultures of other countries.',
+    vi: 'Qua sự kiện K.F.C. này, tôi đã hiểu hơn về văn hóa của các nước khác.',
+    id: 'Melalui acara K.F.C. ini, saya menjadi lebih memahami budaya negara lain.',
+    bn: 'K.F.C. অনুষ্ঠানের মাধ্যমে অন্য দেশের সংস্কৃতি বুঝতে আমি সাহায্য পেয়েছি।'
+  }
+};
+function i18nFor_() {
+  const k = questionKey_();
+  return k ? QUESTION_I18N[k] : null;
+}
+// 위쪽 제목·부제와 아래 기관명 번역 (K.F.C. 조사일 때만 씀)
+// 큰 제목 K.F.C. / 그 아래 줄 페스타 만족도 조사 (외국어 화면)
+const KFC_TITLE = {
+  en: { lead: '', main: 'K.F.C.', tail: 'Festa Satisfaction Survey', sub: '' },
+  vi: { lead: '', main: 'K.F.C.', tail: 'Khảo sát hài lòng Festa', sub: '' },
+  id: { lead: '', main: 'K.F.C.', tail: 'Survei Kepuasan Festa', sub: '' },
+  bn: { lead: '', main: 'K.F.C.', tail: 'ফেস্টা সন্তুষ্টি জরিপ', sub: '' }
+};
+// 질문 종류별 제목·부제 번역
+const TITLE_I18N = {
+  kfc: KFC_TITLE,
+  culture: {
+    en: { lead: 'Survey', main: 'Cultural Understanding', tail: '', sub: 'Please tell us what you think!' },
+    vi: { lead: 'Khảo sát', main: 'Hiểu văn hóa', tail: '', sub: 'Bạn nghĩ sao?' },
+    id: { lead: 'Survei', main: 'Memahami Budaya', tail: '', sub: 'Apa pendapat Anda?' },
+    bn: { lead: 'জরিপ', main: 'সংস্কৃতি বোঝা', tail: '', sub: 'আপনার মতামত জানান।' }
+  }
+};
+const ORG_I18N = {
+  en: 'Geoje Community Welfare Center', vi: 'Trung tâm Phúc lợi Tổng hợp Geoje',
+  id: 'Pusat Kesejahteraan Terpadu Geoje', bn: 'গেজে কম্প্রিহেনসিভ ওয়েলফেয়ার সেন্টার'
+};
+// 화면 문구 번역 (ko 는 대시보드에서 입력한 내용을 그대로 씀)
+const LANG_TEXT = {
+  en: { voice: 'en', yes: 'Yes', no: 'No', ghost: 'Drop here!',
+        hint: 'Pick a <em>sticker</em> you like and <em>press and drag</em> it to a box.',
+        thanksYes: ['Thank you for joining! 💛'], thanksNo: ['Thank you for your opinion. We will do better next time! 🌱'] },
+  vi: { voice: 'vi', yes: 'Có', no: 'Không', ghost: 'Thả vào đây!',
+        hint: 'Chọn một <em>hình dán</em> bạn thích, <em>nhấn giữ rồi kéo</em> vào ô.',
+        thanksYes: ['Cảm ơn bạn đã tham gia! 💛'], thanksNo: ['Cảm ơn ý kiến của bạn. Lần sau chúng tôi sẽ làm tốt hơn! 🌱'] },
+  id: { voice: 'id', yes: 'Ya', no: 'Tidak', ghost: 'Tempel di sini!',
+        hint: 'Pilih <em>stiker</em> yang Anda suka, <em>tekan lalu seret</em> ke kotak.',
+        thanksYes: ['Terima kasih sudah ikut serta! 💛'], thanksNo: ['Terima kasih atas masukan Anda. Kami akan lebih baik lain kali! 🌱'] },
+  bn: { voice: 'bn', yes: 'হ্যাঁ', no: 'না', ghost: 'এখানে রাখুন!',
+        hint: 'আপনার পছন্দের <em>স্টিকার</em> বেছে নিয়ে <em>চেপে ধরে টেনে</em> ঘরে রাখুন।',
+        thanksYes: ['অংশগ্রহণের জন্য ধন্যবাদ! 💛'], thanksNo: ['আপনার মতামতের জন্য ধন্যবাদ। পরের বার আরও ভালো করব! 🌱'] }
+};
+let LANG = 'ko';   // 지금 참석자가 고른 언어 (끝나면 다시 고르게 함)
+
+function multiLangOn() { return !!i18nFor_(); }
+function currentQuestion_() {
+  const tr = i18nFor_();
+  return (LANG !== 'ko' && tr && tr[LANG]) ? tr[LANG] : CONFIG.question;
+}
+function thanksList_(zone) {
+  const T = LANG_TEXT[LANG];
+  if (LANG !== 'ko' && T) return zone === 'yes' ? T.thanksYes : T.thanksNo;
+  return zone === 'yes' ? CONFIG.thanksYes : CONFIG.thanksNo;
+}
+// 읽어 줄 음성: 한국어는 기존 음성, 외국어는 그 언어 음성 (없으면 null)
+function voiceFor_() {
+  if (LANG === 'ko') return koVoice;
+  const T = LANG_TEXT[LANG];
+  if (!T || !window.speechSynthesis) return null;
+  const vs = speechSynthesis.getVoices().filter(v => v.lang.toLowerCase().indexOf(T.voice) === 0);
+  return vs.find(v => /natural|online|google/i.test(v.name)) || vs[0] || null;
+}
+// 질문·칸 이름·'여기에 쏙' 문구를 고른 언어로 바꿈
+function applyLangTexts() {
+  const isKo = LANG === 'ko';
+  const T = LANG_TEXT[LANG] || {};
+  const yes = isKo ? CONFIG.yesLabel : T.yes;
+  const no = isKo ? CONFIG.noLabel : T.no;
+  $('question').innerHTML = questionHtml(currentQuestion_());
+  // 질문이 길면 둥근 사각형으로, 아주 길면 글자를 조금 줄임
+  const qLen = [...currentQuestion_().replace(/\*/g, '')].length;
+  $('question').dataset.long = qLen > 26 ? '1' : '';
+  $('question').style.fontSize = qLen > 60 ? 'calc(3 * var(--u))' : (qLen > 40 ? 'calc(3.6 * var(--u))' : '');
+  // 제목·부제·기관명: 외국어면 번역, 한국어면 대시보드 설정으로 되돌림
+  const qk = questionKey_();
+  const tt = (!isKo && qk && TITLE_I18N[qk]) ? TITLE_I18N[qk][LANG] : null;
+  const head = tt || { lead: CONFIG.titleLead, main: CONFIG.titleMain, tail: CONFIG.titleTail, sub: CONFIG.subTitle };
+  $('titleNo').textContent = head.lead;
+  // 외국어 제목은 글자 수에 맞춰 작게 하고, 단어 단위로 줄바꿈되게 함
+  const mainLen = [...head.main].length;
+  $('titleMain').style.fontSize = isKo ? '' : (mainLen > 14 ? 'calc(4.2 * var(--u))' : mainLen > 9 ? 'calc(5.4 * var(--u))' : '');
+  $('titleMain').style.whiteSpace = isKo ? '' : 'normal';
+  $('titleMain').innerHTML = [...head.main].map((ch, i) =>
+    `<span class="ch" style="animation-delay:${i * .12}s">${ch === ' ' ? (isKo ? '&nbsp;' : ' ') : escHtml(ch)}</span>`).join('');
+  $('titleTail').textContent = head.tail;
+  // 외국어 제목에서는 아래 줄로 내려보냄
+  $('titleTail').style.display = head.tail ? (tt ? 'block' : '') : 'none';
+  if (tt) $('titleTail').style.margin = '0';
+  $('subTitle').textContent = head.sub;
+  $('subTitle').style.visibility = head.sub ? '' : 'hidden';
+  $('orgName').textContent = (!isKo && ORG_I18N[LANG]) ? ORG_I18N[LANG] : CONFIG.orgName;
+  $('yesLabel').innerHTML = `<span class="lbl-text">${escHtml(yes)}</span><b class="lbl-en">${isKo ? 'Yes!' : escHtml(yes) + '!'}</b>`;
+  $('noLabel').innerHTML = `<span class="lbl-text">${escHtml(no)}</span><b class="lbl-en">${isKo ? 'No!' : escHtml(no) + '!'}</b>`;
+  $('aYesLabel').textContent = yes;
+  $('aNoLabel').textContent = no;
+  document.querySelectorAll('.zone .ghost').forEach(g => { g.lastChild.textContent = isKo ? '여기에 쏙!' : T.ghost; });
+  // 아래 안내 문구 (스티커를 꾹 눌러 끌어다 붙이라는 말)
+  const hint = $('hintText');
+  if (hint) {
+    if (isKo || !T.hint) hint.innerHTML = '마음에 드는 스티커를 <em>꾹 눌러 끌어다</em> 붙여주세요 <span class="arrow"></span>';
+    else hint.innerHTML = T.hint + ' <span class="arrow"></span>';
+  }
+  document.documentElement.lang = isKo ? 'ko' : LANG;
+  if ($('qrText')) $('qrText').textContent = QR_TEXT[LANG] || QR_TEXT.ko;
+}
+// QR 아래 문구 (휴대폰으로 참여하기)
+const QR_TEXT = {
+  ko: '휴대폰으로 참여하기', en: 'Scan to join on your phone', vi: 'Quét để tham gia bằng điện thoại',
+  id: 'Pindai untuk ikut di ponsel', bn: 'ফোনে অংশ নিতে স্ক্যান করুন'
+};
+// 큰 화면(행사장 화면)에서만 QR을 보여 줌. QR로 들어온 휴대폰 화면에서는 숨김
+function setupQr_() {
+  if (PREVIEW || window.innerWidth < 700) return;
+  const box = $('qrJoin');
+  box.style.display = '';
+  const fail = msg => { $('qrImg').removeAttribute('src'); $('qrText').textContent = msg; };
+  if (!window.google || !google.script) return fail('QR을 불러올 수 없습니다 (연결 확인)');
+  google.script.run
+    .withSuccessHandler(url => {
+      if (!url) return fail('QR 주소가 비어 있습니다');
+      const full = url + '?s=' + encodeURIComponent(KEY);
+      $('qrImg').src = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=' + encodeURIComponent(full);
+      $('qrText').textContent = QR_TEXT[LANG] || QR_TEXT.ko;
+    })
+    .withFailureHandler(err => fail('QR 주소를 불러오지 못했습니다. 웹 앱을 새로 배포해 주세요'))
+    .getAppUrl();
+}
+function showLangPick() {
+  if (demo.running) stopDemo();
+  stopVoice();
+  LANG = 'ko';
+  applyLangTexts();
+  $('langPick').classList.add('show');
+}
+function chooseLang(code) {
+  LANG = code;
+  applyLangTexts();
+  $('langPick').classList.remove('show');
+  armIdle();
+}
+document.querySelectorAll('.lang-btn').forEach(b => { b.onclick = () => chooseLang(b.dataset.lang); });
+
 renderTexts();
+if (multiLangOn()) showLangPick();
+setupQr_();
 load();
 renderAll();
 if (!server.open && !PREVIEW) showClosed('만족도 조사가 끝났습니다', '참여해 주셔서 감사합니다!');

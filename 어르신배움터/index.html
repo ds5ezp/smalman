@@ -1,160 +1,994 @@
 <!DOCTYPE html>
-<html>
+<html lang="ko">
 <head>
   <base target="_top">
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <style>
-    body { background-color: #f8f9fa; padding: 10px; font-family: 'Malgun Gothic', sans-serif; }
-    .container { max-width: 650px; background: white; padding: 20px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); margin-bottom: 50px; }
-    .container.admin-mode { max-width: 850px; }
-    .day-header { background-color: #f1f3f5; padding: 10px 15px; border-radius: 10px; font-weight: bold; margin-top: 25px; border-left: 5px solid #339af0; }
-    .course-item { border: 1px solid #dee2e6; padding: 15px; margin-bottom: 8px; border-radius: 12px; cursor: pointer; background: white; transition: 0.2s; }
-    .course-item.selected { background-color: #e7f5ff; border-color: #339af0; font-weight: bold; position: relative; }
-    .course-item.selected::after { content: '✔ 선택됨'; position: absolute; right: 15px; color: #339af0; }
-    #successView, #checkView, #resultView, #adminView { display: none; }
+    :root {
+      --bg: #f2f4f6; --card: #ffffff; --text: #191f28; --sub: #4e5968; --muted: #8b95a1; --line: #e5e8eb;
+      --blue: #3182f6; --blue-dark: #1b64da; --blue-soft: #e8f3ff;
+      --green: #02a262; --green-soft: #e6f7ef; --orange: #f76808; --orange-soft: #fff1e6; --red: #f04452; --red-soft: #feeceb;
+      --key: #ffffff; --key-press: #dbe1e8;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; height: 100%; }
+    body {
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Segoe UI', sans-serif;
+      font-size: 26px; letter-spacing: -0.3px; -webkit-font-smoothing: antialiased; user-select: none;
+    }
+    input { font-family: inherit; }
+    .kiosk { max-width: 1080px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; padding: 0 28px; }
+    .hidden { display: none !important; }
 
-    .status-pass { background-color: #2f9e44; color: white; padding: 3px 8px; border-radius: 5px; font-weight: bold; font-size: 0.9rem; }
-    .status-wait { background-color: #f08c00; color: white; padding: 3px 8px; border-radius: 5px; font-weight: bold; font-size: 0.9rem; }
-    .result-box { border-left: 5px solid #1c7ed6; background: #f8f9fa; padding: 15px; margin-bottom: 15px; text-align: left; }
-    .badge-count { background-color: #e7f5ff; color: #1c7ed6; font-weight: bold; padding: 4px 8px; border-radius: 20px; }
+    /* 상단 */
+    .top { display: flex; align-items: center; justify-content: space-between; padding: 26px 0 18px; gap: 16px; }
+    .top img { max-height: 58px; width: auto; object-fit: contain; }
+    .term { font-size: 24px; font-weight: 700; color: var(--sub); text-align: right; line-height: 1.3; }
 
-    /* 대시보드 미니 카드 및 통계 스타일 */
-    .stat-card { background: white; border: 1px solid #e9ecef; border-radius: 12px; box-shadow: 0 2px 5px rgba(0,0,0,0.02); transition: all 0.2s; }
-    .stat-card:hover { transform: translateY(-2px); box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
-    .card-stat { border: none; border-radius: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); background: #ffffff; padding: 15px; text-align: center; }
-    .stat-val { font-size: 20px; font-weight: 800; margin-top: 5px; }
-    .progress { height: 16px; border-radius: 10px; margin-bottom: 8px; background-color: #e9ecef; }
-    .total-info-box { background: #e7f5ff; border-radius: 12px; padding: 10px; font-weight: bold; color: #1c7ed6; text-align: center; margin-bottom: 15px; font-size: 0.9rem; }
-    .table-total-row { background-color: #fff9db !important; font-weight: 800; border-top: 2px solid #f0adb4; }
+    /* 진행 표시 */
+    .progress { display: flex; gap: 10px; margin-bottom: 8px; }
+    .progress span { flex: 1; height: 10px; border-radius: 99px; background: #d1d6dc; }
+    .progress span.on { background: var(--blue); }
+    .step-label { font-size: 24px; font-weight: 700; color: var(--blue); margin: 10px 4px 0; }
+    h1.q { font-size: 50px; font-weight: 800; line-height: 1.3; letter-spacing: -1px; margin: 8px 4px 26px; }
+    .hint { font-size: 24px; color: var(--sub); margin: -10px 4px 26px; line-height: 1.5; }
 
-    /* 💡 두 칸을 한 칸으로 통합 및 정돈한 스타일 개편 */
-    .mid-summary-box { background: #fdfdfd; border: 1px dashed #ced4da; border-radius: 12px; padding: 14px 18px; }
-    .mid-title { font-size: 0.85rem; font-weight: bold; color: #495057; display: flex; align-items: center; gap: 4px; }
-    .mid-value { font-size: 1.05rem; font-weight: 800; color: #212529; }
-    /* 신청 과목 목록 칸의 스타일 강제 지정 */
-  #adminApplicantTable td:nth-child(3) {
-    white-space: nowrap; /* 줄바꿈을 하지 않음 */
-    font-size: 0.9rem;   /* 폰트 크기 고정 */
-  }
+    /* 단계 */
+    .step { display: flex; flex-direction: column; flex: 1; padding-bottom: 150px; }
+
+    /* 홈 */
+    .home { display: flex; flex-direction: column; gap: 26px; flex: 1; justify-content: center; padding-bottom: 60px; }
+    .home h1 { font-size: 66px; font-weight: 800; line-height: 1.25; margin: 0; letter-spacing: -1.6px; }
+    .home .lead { font-size: 30px; color: var(--sub); margin: -8px 0 10px; }
+    .hcard {
+      border: 0; text-align: left; width: 100%; border-radius: 32px; padding: 40px 38px; background: var(--card); color: var(--text);
+      box-shadow: 0 2px 10px rgba(0,0,0,.05); cursor: pointer; display: flex; align-items: center; gap: 28px; min-height: 176px;
+    }
+    .hcard .ic { font-size: 72px; line-height: 1; }
+    .hcard b { display: block; font-size: 42px; font-weight: 800; letter-spacing: -0.8px; }
+    .hcard small { display: block; font-size: 24px; color: var(--sub); margin-top: 8px; }
+    .hcard.primary { background: var(--blue); color: #fff; }
+    .hcard.primary small { color: #dbe9ff; }
+    .hcard:active { transform: scale(.985); }
+
+    /* 입력 */
+    .field-label { font-size: 26px; font-weight: 700; color: var(--sub); margin: 0 4px 12px; }
+    .text-input {
+      width: 100%; height: 110px; border: 0; border-radius: 22px; background: var(--card); color: var(--text);
+      padding: 0 26px; font-size: 38px; font-weight: 600; outline: none; box-shadow: 0 0 0 3px transparent; margin-bottom: 30px;
+    }
+    .text-input:focus { box-shadow: 0 0 0 4px var(--blue); }
+    .text-input::placeholder { color: #aab2bd; font-weight: 500; }
+
+    .choice-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 30px; }
+    .choice {
+      min-height: 120px; border: 3px solid transparent; border-radius: 26px; background: var(--card); color: var(--text);
+      font-size: 36px; font-weight: 800; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,.04);
+    }
+    .choice:active { transform: scale(.985); }
+    .choice.on { border-color: var(--blue); background: var(--blue-soft); color: var(--blue-dark); }
+    .choice.wide { grid-column: 1 / -1; min-height: 100px; font-size: 32px; }
+    .choice-grid.benefit .choice { min-height: 104px; font-size: 32px; }
+
+    /* 숫자 입력 칸 */
+    .fbox {
+      width: 100%; border: 3px solid transparent; border-radius: 24px; background: var(--card); padding: 22px 28px; text-align: left;
+      cursor: pointer; margin-bottom: 18px; box-shadow: 0 1px 4px rgba(0,0,0,.04); display: block;
+    }
+    .fbox.active { border-color: var(--blue); background: var(--blue-soft); }
+    .fbox .flabel { display: block; font-size: 24px; font-weight: 700; color: var(--sub); }
+    .fbox .fval { display: block; font-size: 52px; font-weight: 800; letter-spacing: 1px; margin-top: 6px; min-height: 62px; }
+    .fval.ph { color: #aab2bd; font-weight: 600; font-size: 36px; }
+
+    /* 키패드 */
+    .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 8px; }
+    .kp {
+      height: 112px; border: 0; border-radius: 24px; background: var(--key); color: var(--text); font-size: 52px; font-weight: 700;
+      box-shadow: 0 2px 0 #d7dce2; cursor: pointer;
+    }
+    .kp:active { background: var(--key-press); transform: translateY(2px); box-shadow: none; }
+    .kp.sub { font-size: 34px; color: var(--sub); }
+
+    /* 강좌 */
+    .day-tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 22px; }
+    .day-tab {
+      height: 96px; border: 0; border-radius: 24px; background: var(--card); color: var(--sub); font-size: 34px; font-weight: 800; cursor: pointer; position: relative;
+    }
+    .day-tab.on { background: var(--text); color: #fff; }
+    .day-tab .cnt { position: absolute; top: 10px; right: 14px; min-width: 36px; height: 36px; border-radius: 99px; background: var(--blue); color: #fff; font-size: 22px; font-weight: 800; line-height: 36px; text-align: center; padding: 0 8px; }
+    .course {
+      border: 3px solid transparent; border-radius: 28px; background: var(--card); padding: 26px 28px; margin-bottom: 18px; cursor: pointer;
+      box-shadow: 0 1px 4px rgba(0,0,0,.05); display: flex; align-items: center; gap: 22px; min-height: 150px;
+    }
+    .course:active { transform: scale(.99); }
+    .notice-btn { align-self: flex-start; margin-top: 12px; border: 2px solid #f5c04a; background: #fff8e6; color: #7a5200; font-size: 24px; font-weight: 800; padding: 10px 18px; border-radius: 14px; cursor: pointer; }
+    .notice-sheet { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; }
+    .notice-sheet.hidden { display: none; }
+    .notice-sheet .ns-box { width: 100%; max-width: 720px; max-height: 80vh; overflow: auto; background: #fff; border-radius: 28px 28px 0 0; padding: 36px 32px 28px; }
+    .notice-sheet .ns-title { font-size: 36px; font-weight: 800; margin-bottom: 18px; word-break: keep-all; }
+    .notice-sheet .ns-body { font-size: 30px; line-height: 1.7; white-space: pre-wrap; word-break: keep-all; color: var(--text); margin-bottom: 24px; }
+    .notice-sheet .ns-close { flex: none; width: 100%; height: 96px; }
+    @media (max-width: 640px) {
+      .notice-btn { font-size: 18px; padding: 8px 14px; }
+      .notice-sheet .ns-title { font-size: 26px; }
+      .notice-sheet .ns-body { font-size: 20px; }
+    }
+    .course.on { border-color: var(--blue); background: var(--blue-soft); }
+    .course .mark {
+      flex: 0 0 auto; width: 56px; height: 56px; border-radius: 50%; border: 3px solid #c9ced6; color: transparent; font-size: 34px; font-weight: 900;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .course.on .mark { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .course .body { flex: 1; min-width: 0; }
+    .course .cname { font-size: 36px; font-weight: 800; line-height: 1.3; letter-spacing: -0.6px; word-break: keep-all; }
+    .course .cmeta { font-size: 25px; color: var(--sub); margin-top: 8px; line-height: 1.4; }
+    .course .cinfo { margin-top: 10px; display: grid; gap: 6px; }
+    .course .crow { display: flex; align-items: baseline; gap: 14px; font-size: 25px; line-height: 1.4; }
+    .course .ck { flex: 0 0 auto; min-width: 2.6em; font-weight: 800; color: var(--sub); }
+    .course .cv { color: var(--text); word-break: keep-all; }
+    .course .badge { display: inline-block; margin-top: 12px; font-size: 24px; font-weight: 800; padding: 8px 16px; border-radius: 12px; }
+    .badge.ok { background: var(--green-soft); color: var(--green); }
+    .badge.warn { background: var(--orange-soft); color: var(--orange); }
+    .badge.bad { background: var(--red-soft); color: var(--red); }
+    .empty { font-size: 30px; color: var(--muted); text-align: center; padding: 60px 0; }
+
+    /* 확인 */
+    .sum-card { background: var(--card); border-radius: 28px; padding: 28px 30px; margin-bottom: 18px; box-shadow: 0 1px 4px rgba(0,0,0,.04); }
+    .sum-row { display: flex; justify-content: space-between; gap: 20px; padding: 14px 0; border-bottom: 2px solid var(--line); font-size: 30px; }
+    .sum-row:last-child { border-bottom: 0; }
+    .sum-row .k { color: var(--sub); font-weight: 600; white-space: nowrap; }
+    .sum-row .v { font-weight: 800; text-align: right; word-break: keep-all; }
+    .sum-course { font-size: 30px; font-weight: 700; padding: 10px 0; line-height: 1.4; }
+    .sum-course small { display: block; font-size: 24px; color: var(--sub); font-weight: 600; }
+    .consent-box {
+      display: flex; align-items: center; gap: 22px; background: var(--card); border-radius: 28px; padding: 30px 30px; font-size: 32px; font-weight: 700;
+      border: 3px solid transparent; cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,.04);
+    }
+    .consent-box.on { border-color: var(--blue); background: var(--blue-soft); }
+    .consent-box .mark { flex: 0 0 auto; width: 58px; height: 58px; border-radius: 16px; border: 3px solid #c9ced6; background: #fff; color: transparent; font-size: 40px; font-weight: 900; display: flex; align-items: center; justify-content: center; }
+    .consent-box.on .mark { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .consent-box small { display: block; font-size: 22px; color: var(--sub); font-weight: 500; margin-top: 6px; }
+
+    /* 하단 버튼 */
+    .foot {
+      position: fixed; left: 0; right: 0; bottom: 0; background: linear-gradient(to top, var(--bg) 78%, rgba(242,244,246,0));
+      padding: 18px 28px 26px; z-index: 10;
+    }
+    .foot-inner { max-width: 1080px; margin: 0 auto; display: flex; gap: 16px; }
+    .btn {
+      flex: 1; height: 110px; border: 0; border-radius: 28px; font-size: 40px; font-weight: 800; cursor: pointer; letter-spacing: -0.8px;
+      background: var(--card); color: var(--text); box-shadow: 0 2px 8px rgba(0,0,0,.06);
+    }
+    .btn.primary { background: var(--blue); color: #fff; box-shadow: 0 6px 16px rgba(49,130,246,.35); }
+    .btn.ghost { flex: 0 0 260px; color: var(--sub); }
+    .btn:active { transform: scale(.985); }
+    .btn:disabled { background: #c9ced6; color: #fff; box-shadow: none; cursor: default; }
+    .btn.hidden { display: none !important; }
+
+    /* 완료 */
+    .done { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding-bottom: 120px; }
+    .done .big-check { width: 200px; height: 200px; border-radius: 50%; background: var(--green-soft); color: var(--green); font-size: 120px; font-weight: 900; display: flex; align-items: center; justify-content: center; }
+    .done h1 { font-size: 60px; font-weight: 800; margin: 40px 0 16px; letter-spacing: -1.2px; }
+    .done p { font-size: 32px; color: var(--sub); line-height: 1.6; margin: 0; }
+    .done .done-home { flex: none; width: 560px; max-width: 90%; height: 120px; margin-top: 72px; color: #fff; background: var(--blue); box-shadow: 0 6px 16px rgba(0,0,0,.12); }
+    .done .done-count { font-size: 26px; color: var(--sub); margin-top: 24px; min-height: 34px; }
+    .native .done .done-home { height: 96px; font-size: 34px; }
+
+    /* 결과 */
+    .result-wrap { flex: 1; }
+    .course.closed { opacity: .5; }
+
+    /* 대상별 색: 어르신(파랑) · 성인(초록) · 아동(주황) */
+  body.grp-성인 { --blue: #02a262; --blue-dark: #027a4c; --blue-soft: #e6f7ef; }
+  body.grp-아동 { --blue: #f76808; --blue-dark: #c95300; --blue-soft: #fff1e6; }
+
+  /* 핸드폰·PC: 키패드 대신 기기 키보드로 입력 */
+    .native [data-kp] { display: none !important; }
+    .native .fval { display: none !important; }
+    .fnative { display: none; width: 100%; border: 0; background: transparent; font: inherit; font-size: 44px; font-weight: 800; color: var(--text); outline: none; padding: 0; margin-top: 6px; letter-spacing: 1px; }
+    .native .fnative { display: block; }
+    .native .fbox.active .fnative { color: var(--text); }
+    .native .fnative::placeholder { color: #aab2bd; font-weight: 600; font-size: 26px; letter-spacing: 0; }
+    .native .fbox { cursor: text; }
+    .native .kiosk { padding: 0 16px; }
+    .native .foot { padding: 12px 16px 18px; }
+    .native .btn { height: 72px; font-size: 26px; }
+    .native .btn.ghost { flex-basis: 120px; }
+    @media (max-width: 640px) {
+      body { font-size: 19px; }
+      .top img { max-height: 40px; }
+      .term { font-size: 17px; }
+      .step-label { font-size: 18px; }
+      h1.q { font-size: 32px; margin: 6px 2px 18px; }
+      .hint { font-size: 17px; }
+      .home h1 { font-size: 40px; }
+      .home .lead { font-size: 20px; }
+      .hcard { padding: 24px 22px; min-height: 120px; border-radius: 24px; }
+      .hcard .ic { font-size: 44px; }
+      .hcard b { font-size: 24px; }
+      .hcard small { font-size: 16px; }
+      .text-input { height: 64px; font-size: 22px; border-radius: 16px; padding: 0 18px; margin-bottom: 20px; }
+      .field-label { font-size: 18px; }
+      .choice-grid { gap: 10px; margin-bottom: 20px; }
+      .choice { min-height: 64px; font-size: 22px; border-radius: 18px; }
+      .choice-grid.benefit .choice { min-height: 60px; font-size: 19px; }
+      .fbox { padding: 14px 18px; border-radius: 18px; margin-bottom: 12px; }
+      .fbox .flabel { font-size: 17px; }
+      .fbox .fval { font-size: 30px; min-height: 40px; }
+      .fval.ph { font-size: 22px; }
+      .fnative { font-size: 28px; }
+      .kp { height: 64px; font-size: 28px; border-radius: 16px; }
+      .kp.sub { font-size: 20px; }
+      .keypad { gap: 8px; }
+      .day-tab { height: 58px; font-size: 20px; border-radius: 16px; }
+      .day-tab .cnt { font-size: 14px; min-width: 24px; height: 24px; line-height: 24px; top: 6px; right: 8px; }
+      .course { padding: 16px 16px; min-height: auto; border-radius: 20px; gap: 14px; margin-bottom: 12px; }
+      .course .mark { width: 36px; height: 36px; font-size: 22px; flex-basis: 36px; }
+      .course .cname { font-size: 22px; }
+      .course .cmeta { font-size: 16px; }
+      .course .cinfo { gap: 4px; }
+      .course .crow { font-size: 16px; gap: 10px; }
+      .course .ck { min-width: 2.4em; }
+      .course .badge { font-size: 15px; padding: 5px 10px; }
+      .sum-card { padding: 18px 16px; border-radius: 20px; }
+      .sum-row { font-size: 18px; }
+      .sum-course { font-size: 18px; }
+      .sum-course small { font-size: 15px; }
+      .consent-box { font-size: 18px; padding: 18px; border-radius: 20px; }
+      .consent-box .mark { width: 36px; height: 36px; font-size: 22px; }
+      .consent-box small { font-size: 14px; }
+      .btn { height: 60px; font-size: 20px; border-radius: 18px; }
+      .btn.ghost { flex-basis: 96px; }
+      .foot { padding: 10px 12px 14px; }
+      .foot-inner { gap: 10px; }
+      .done .big-check { width: 120px; height: 120px; font-size: 64px; }
+      .done h1 { font-size: 32px; }
+      .done p { font-size: 18px; }
+    }
   </style>
 </head>
-<body>
+<body class="grp-<?= groupName ?>">
 <?!= include('navbar'); ?>
-<div class="container" id="mainView">
-  <div class="text-center mb-4">
+<div class="kiosk">
 
-    <div class="mb-2" style="min-height: 50px;">
-      <img id="mainLogoImg"
-           src=""
-           alt="거제시종합사회복지관 로고"
-           style="max-height: 50px; width: auto; object-fit: contain;">
+  <header class="top">
+    <img id="mainLogoImg" src="" alt="거제시종합사회복지관">
+    <div class="term"><?= termName ?></div>
+  </header>
+
+  <!-- 0. 처음 화면 -->
+  <section class="step home" id="sHome">
+    <h1 id="homeTitle">어서 오세요</h1>
+    <p class="lead">원하시는 메뉴를 눌러 주세요</p>
+    <button class="hcard primary" onclick="startApply()"><span class="ic">✍️</span><div><b>수강 신청하기</b><small>새로 신청해요</small></div></button>
+    <button class="hcard" onclick="startCheck()"><span class="ic">🔍</span><div><b>내 신청 확인</b><small>신청한 내역과 결과를 봐요</small></div></button>
+    <button class="hcard" onclick="openStatus()"><span class="ic">📋</span><div><b>강좌별 접수 현황</b><small>순번과 접수 상태를 봐요</small></div></button>
+  </section>
+
+  <!-- 1. 이름 · 성별 · 면제 -->
+  <section class="step hidden" id="sInfo">
+    <div class="progress"><span class="on"></span><span></span><span></span><span></span></div>
+    <div class="step-label">1 / 4 · 기본 정보</div>
+    <h1 class="q" id="nameQ">성함을 적어 주세요</h1>
+    <input type="text" id="name" class="text-input" placeholder="실명을 입력해 주세요" autocomplete="off" oninput="syncNames()">
+    <div id="gradeBox" class="hidden">
+      <div class="field-label">학년을 골라 주세요</div>
+      <div class="choice-grid grade" id="gradeGrid"></div>
+    </div>
+    <div id="guardianBox" class="hidden">
+      <div class="field-label">보호자 성함을 적어 주세요</div>
+      <input type="text" id="guardian" class="text-input" placeholder="보호자 실명" autocomplete="off" oninput="syncNames()">
     </div>
 
-    <!-- 메인 타이틀 (학기명은 학기목록 탭에서 가져옴) -->
-    <h3 class="fw-bold text-dark mb-3" style="font-size: 1.65rem; letter-spacing: -0.5px; margin-top: 5px;">
-      <?= termName ?> 수강신청
-    </h3>
-
-    <!-- 유틸리티 버튼 그룹 -->
-    <div class="d-flex justify-content-center gap-2">
-      <button type="button" onclick="goToCheckPage()" class="btn btn-light border fw-bold px-3 py-2" style="border-radius: 12px; font-size: 0.95rem; background-color: #fff;">
-        🔍 내 신청 확인
-      </button>
-      <button type="button" onclick="safeRefresh()" class="btn btn-light border fw-bold text-secondary px-3 py-2" style="border-radius: 12px; font-size: 0.95rem; background-color: #fff;">
-        🔄 새로고침
-      </button>
+    <div class="field-label" id="genderQ">성별을 골라 주세요</div>
+    <div class="choice-grid" id="genderGrid">
+      <button class="choice" data-g="남" onclick="pickGender('남')">남성</button>
+      <button class="choice" data-g="여" onclick="pickGender('여')">여성</button>
     </div>
 
-  </div>
-  <hr class="mb-4" style="border-color: #e9ecef; opacity: 0.6;">
+    <div class="field-label">수강료 면제 해당 여부</div>
+    <div class="choice-grid benefit" id="benefitGrid"></div>
+  </section>
 
-  <div class="mb-3"><label class="fw-bold">성명</label><input type="text" id="userName" class="form-control form-control-lg" onchange="checkJobTimeRealtime()"></div>
-  <div class="mb-3">
-    <label class="fw-bold">성별</label><br>
-    <div class="btn-group w-100"><input type="radio" class="btn-check" name="gender" id="m" value="남"><label class="btn btn-outline-primary btn-lg" for="m">남성</label><input type="radio" class="btn-check" name="gender" id="f" value="여"><label class="btn btn-outline-primary btn-lg" for="f">여성</label></div>
-  </div>
-  <div class="mb-3"><label class="fw-bold">생년월일 (6자리)</label><input type="number" id="userDob" class="form-control form-control-lg" placeholder="예: 500101" onchange="checkJobTimeRealtime()"></div>
-  <div class="mb-3"><label class="fw-bold">연락처</label><input type="tel" id="userPhone" class="form-control form-control-lg" placeholder="010-0000-0000" maxlength="13" oninput="formatPhone(this)"></div>
-  <div class="mb-4">
-    <label class="fw-bold">수강료 면제 사유</label>
-    <select id="benefit" class="form-select form-select-lg">
-      <option value="해당없음">해당없음</option><option value="기초생활수급자">기초생활수급자</option><option value="차상위계층">차상위계층</option><option value="국가유공자">국가유공자</option><option value="중증장애인">중증장애인</option>
-    </select>
-  </div>
+  <!-- 2. 생년월일 · 연락처 (키패드) -->
+  <section class="step hidden" id="sNum">
+    <div class="progress"><span class="on"></span><span class="on"></span><span></span><span></span></div>
+    <div class="step-label">2 / 4 · 연락처</div>
+    <h1 class="q">생년월일과 연락처를<br>눌러서 적어 주세요</h1>
+    <div class="hint" id="yearHint"></div>
+    <div class="fbox active" data-f="dob" onclick="pickField('dob')">
+      <span class="flabel" id="lab-dob">생년월일 (6자리)</span>
+      <span class="fval ph" id="v-dob" data-ph="예) 500101"></span>
+      <input class="fnative" id="n-dob" type="text" inputmode="numeric" maxlength="6" placeholder="예) 500101" autocomplete="off">
+    </div>
+    <div class="fbox" data-f="phone" onclick="pickField('phone')">
+      <span class="flabel" id="lab-phone">연락처</span>
+      <span class="fval ph" id="v-phone" data-ph="010-0000-0000"></span>
+      <input class="fnative" id="n-phone" type="tel" inputmode="numeric" maxlength="13" placeholder="010-0000-0000" autocomplete="off">
+    </div>
+    <div class="keypad" data-kp></div>
+  </section>
 
-  <div id="courseList">로딩 중...</div>
+  <!-- 3. 강좌 선택 -->
+  <section class="step hidden" id="sCourse">
+    <div class="progress"><span class="on"></span><span class="on"></span><span class="on"></span><span></span></div>
+    <div class="step-label">3 / 4 · 강좌 선택</div>
+    <h1 class="q">들으실 강좌를 골라 주세요</h1>
+    <div class="hint" id="courseHint">강좌를 골라 주세요. 한 번 더 누르면 취소돼요.</div>
+    <div class="day-tabs" id="dayTabs"></div>
+    <div id="courseList"></div>
+  </section>
 
-  <div class="sticky-bottom" style="position: sticky; bottom: 0; background: white; padding-top: 15px; z-index: 10;">
-    <div class="mb-2"><input type="checkbox" id="consent"> <label for="consent" class="fw-bold">개인정보 동의 (필수)</label></div>
-    <button onclick="submitData()" id="submitBtn" class="btn btn-primary w-100 btn-lg shadow">수강신청 완료하기</button>
-  </div>
+  <!-- 4. 확인 -->
+  <section class="step hidden" id="sConfirm">
+    <div class="progress"><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span></div>
+    <div class="step-label">4 / 4 · 확인</div>
+    <h1 class="q">아래 내용이 맞는지<br>확인해 주세요</h1>
+    <div class="sum-card" id="sumInfo"></div>
+    <div class="sum-card" id="sumCourses"></div>
+    <label class="consent-box" id="consentBox" onclick="toggleConsent()">
+      <span class="mark" id="consentMark">✓</span>
+      <span>개인정보 수집·이용에 동의합니다<small>신청과 결과 안내에만 사용해요 (필수)</small></span>
+    </label>
+  </section>
+
+  <!-- 5. 완료 -->
+  <section class="step hidden" id="sDone">
+    <div class="done">
+      <div class="big-check">✓</div>
+      <h1 id="successMsg">접수가 완료되었습니다</h1>
+      <p>신청 내역은 <b>내 신청 확인</b>에서 볼 수 있어요.</p>
+      <button class="btn done-home" id="btnHomeNow" onclick="goHomeNow()">처음 화면으로</button>
+      <div class="done-count" id="doneCount"></div>
+    </div>
+  </section>
+
+  <!-- 내 신청 확인: 이름 + 키패드 -->
+  <section class="step hidden" id="sCheck">
+    <div class="progress"><span class="on"></span><span></span></div>
+    <div class="step-label">내 신청 확인</div>
+    <h1 class="q">신청할 때 적은 정보를<br>적어 주세요</h1>
+    <input type="text" id="cname" class="text-input" placeholder="실명을 입력해 주세요" autocomplete="off" oninput="syncNames()">
+    <div class="fbox active" data-f="cdob" onclick="pickField('cdob')">
+      <span class="flabel">생년월일 (6자리)</span>
+      <span class="fval ph" id="v-cdob" data-ph="예) 500101"></span>
+      <input class="fnative" id="n-cdob" type="text" inputmode="numeric" maxlength="6" placeholder="예) 500101" autocomplete="off">
+    </div>
+    <div class="fbox" data-f="cphone" onclick="pickField('cphone')">
+      <span class="flabel">연락처</span>
+      <span class="fval ph" id="v-cphone" data-ph="010-0000-0000"></span>
+      <input class="fnative" id="n-cphone" type="tel" inputmode="numeric" maxlength="13" placeholder="010-0000-0000" autocomplete="off">
+    </div>
+    <div class="keypad" data-kp></div>
+  </section>
+
+  <!-- 조회 결과 -->
+  <section class="step hidden" id="sResult">
+    <div class="progress"><span class="on"></span><span class="on"></span></div>
+    <div class="step-label">내 신청 결과</div>
+    <div class="result-wrap">
+      <?!= include('resultView'); ?>
+    </div>
+  </section>
+
 </div>
 
-<!-- 내 신청 및 결과 확인 화면 -->
-<div class="container" id="checkView">
-  <h4 class="mb-4 fw-bold">내 신청 및 결과 확인</h4>
-  <input type="text" id="chkName" class="form-control form-control-lg mb-2" placeholder="성명 (실명)">
-  <input type="number" id="chkDob" class="form-control form-control-lg mb-2" placeholder="생년월일 6자리">
-  <input type="tel" id="chkPhone" class="form-control form-control-lg mb-4" placeholder="연락처 010-0000-0000" maxlength="13" oninput="formatPhone(this)">
-
-  <button onclick="checkApp()" id="chkBtn" class="btn btn-primary w-100 btn-lg mb-2">조회하기</button>
-  <button onclick="hideCheckView()" class="btn btn-light w-100">돌아가기</button>
-</div>
-
-<!-- 조회 결과 화면 -->
-<div class="container" id="resultView">
-  <h4 id="resTitle" class="fw-bold mb-3">조회 결과</h4>
-
-  <?!= include('resultView'); ?>
-
-  <button onclick="hideCheckView()" class="btn btn-primary w-100 btn-lg mt-3">확인</button>
-</div>
-
-<!-- 접수 완료 화면 -->
-<div class="container text-center" id="successView" style="padding: 40px 10px;">
-  <h1 class="mb-3" style="font-size: 4rem;">✅</h1>
-  <h2 id="successMsg" class="mb-4" style="font-weight: 700; color: #2f9e44;">접수가 완료되었습니다!</h2>
-  <div class="d-grid gap-3 mt-4">
-
-    <button type="button"
-            onclick="goToNewApplication()"
-            style="width: 100%; padding: 15px; background-color: #ffffff; border: 1px solid #198754; border-radius: 12px; color: #198754; font-weight: bold; font-size: 1.25rem; cursor: pointer; margin-bottom: 10px;">
-      이어서 새로 신청하기 (다시 입력)
-    </button>
-
-    <button onclick="goToCheckDirectly()" class="btn btn-outline-success btn-lg p-3" style="font-weight: bold; border-radius: 12px;">🔎 방금 신청한 내역 확인하기</button>
+<!-- 하단 버튼 (단계마다 바뀜) -->
+<div class="foot hidden" id="foot">
+  <div class="foot-inner">
+    <button class="btn ghost" id="btnBack" onclick="goBack()">이전</button>
+    <button class="btn primary" id="btnNext" onclick="goNext()">다음</button>
   </div>
 </div>
-
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 
 <script>
   // 학기 ID (웹앱 주소의 ?term= 값, 서버가 채워 줌)
   const TERM = '<?= termId ?>';
+  const IDLE_MS = 90 * 1000;          // 이 시간 동안 아무 입력이 없으면 처음 화면으로 (개인정보 자동 삭제)
+  const DONE_MS = 8 * 1000;           // 신청 완료 후 처음 화면으로 돌아가는 시간
   const PHONE_RE = /^01[016789]-\d{3,4}-\d{4}$/;
+  const DAYS = ['월', '화', '수', '목', '금'];
+  const KEYS = ['1','2','3','4','5','6','7','8','9','지움','0','입력'];
 
   let courses = [];
   let jobTimes = {};
   let restrictions = [];
   let selected = [];
   let currentUserJob = null;
+  let courseMode = '추첨';
+  let group = '<?= groupName ?>';
+  const GRADE_LIST = ['미취학', '1', '2', '3', '4', '5', '6', '중1', '중2', '중3'];
+  let refDate = '';
+  let cutoffText = '';
+  // 학기 설정값 (나이 범위, 최대 과목 수) — 서버에서 받아 옴
+  let ageRange = [0, 200];
+  let maxCourses = 5;
+  let benefits = ['해당없음'];
+  let waitAllowed = true;
+  let curDay = '월';
+  let stepId = 'sHome';
+  let doneTimer = null;
+  let idleTimer = null;
 
-  // 연락처 입력 시 자동으로 하이픈 넣기
-  function formatPhone(el) {
-    const d = el.value.replace(/\D/g, '').slice(0, 11);
-    if (d.length < 4) el.value = d;
-    else if (d.length < 8) el.value = d.slice(0, 3) + '-' + d.slice(3);
-    else if (d.length < 11) el.value = d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6);
-    else el.value = d.slice(0, 3) + '-' + d.slice(3, 7) + '-' + d.slice(7);
+  // 입력값 (숫자는 하이픈 없이 숫자만 저장)
+  const form = { name: '', guardian: '', grade: '', gender: '', benefit: '해당없음', dob: '', phone: '', consent: false, cname: '', cdob: '', cphone: '' };
+  const FIELDS = {
+    dob:    { max: 6,  fmt: d => d },
+    phone:  { max: 11, fmt: fmtPhone },
+    cdob:   { max: 6,  fmt: d => d },
+    cphone: { max: 11, fmt: fmtPhone }
+  };
+  let kpTarget = 'dob';
+
+  // 대상(어르신 / 성인 / 아동)에 따라 입력 안내 문구를 바꿈
+  function applyGroup() {
+    // 대상마다 화면 색과 첫 문구를 다르게
+    document.body.classList.remove('grp-어르신', 'grp-성인', 'grp-아동');
+    document.body.classList.add('grp-' + group);
+    document.getElementById('homeTitle').textContent =
+      group === '아동' ? '아동 배움터 접수하기' :
+      group === '성인' ? '성인 배움터 접수하기' : '어르신, 어서 오세요';
+    const child = group === '아동';
+    document.getElementById('genderQ').textContent = child ? '수강 대상 아동의 성별을 골라 주세요' : '성별을 골라 주세요';
+    document.getElementById('guardianBox').classList.toggle('hidden', !child);
+    document.getElementById('gradeBox').classList.toggle('hidden', !child);
+    if (child) renderGrades();
+    document.getElementById('nameQ').textContent = child ? '아동 성함을 적어 주세요' : '성함을 적어 주세요';
+    document.getElementById('lab-dob').textContent = child ? '아동 생년월일 (6자리)' : '생년월일 (6자리)';
+    document.getElementById('lab-phone').textContent = child ? '보호자 연락처' : '연락처';
   }
 
-  // 상단 로고 (구글 드라이브 이미지를 서버에서 받아 표시)
+  // 기준일 기준 만 나이 (서버와 같은 방식)
+  function ageAt(dob6, refStr) {
+    const yy = +dob6.slice(0, 2), mm = +dob6.slice(2, 4), dd = +dob6.slice(4, 6);
+    const m = String(refStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const now = new Date();
+    const ry = m ? +m[1] : now.getFullYear(), rm = m ? +m[2] : now.getMonth() + 1, rd = m ? +m[3] : now.getDate();
+    const by = (yy > ry % 100 ? 1900 : 2000) + yy;
+    let age = ry - by;
+    if (rm < mm || (rm === mm && rd < dd)) age--;
+    return age;
+  }
+
+  // 큰 터치 모니터(세로 사이니지)만 키패드 사용, 핸드폰·PC는 기기 키보드 사용
+  const KIOSK = window.matchMedia('(pointer: coarse)').matches && window.innerWidth >= 700;
+  if (!KIOSK) document.body.classList.add('native');
+
+  // 기기 키보드 입력칸 → form 값 (숫자만, 연락처는 하이픈 자동)
+  function bindNative() {
+    ['dob', 'phone', 'cdob', 'cphone'].forEach(key => {
+      const el = document.getElementById('n-' + key);
+      if (!el) return;
+      el.addEventListener('input', () => {
+        const max = FIELDS[key].max;
+        const digits = el.value.replace(/\D/g, '').slice(0, max);
+        form[key] = digits;
+        el.value = FIELDS[key].fmt(digits);
+        paintFields();
+      });
+      el.addEventListener('focus', () => { pickField(key); el.value = form[key] ? FIELDS[key].fmt(form[key]) : ''; });
+      el.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); goNext(); } });
+    });
+  }
+
+  function fmtPhone(d) {
+    if (d.length < 4) return d;
+    if (d.length < 8) return d.slice(0, 3) + '-' + d.slice(3);
+    if (d.length < 11) return d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6);
+    return d.slice(0, 3) + '-' + d.slice(3, 7) + '-' + d.slice(7);
+  }
+
+  // 이름 입력칸은 화면의 값을 직접 읽어 씀 (키보드·한글 입력 중에도 이벤트 누락 없이)
+  function syncNames() {
+    form.name = document.getElementById('name').value.trim();
+    form.guardian = document.getElementById('guardian').value.trim();
+    form.cname = document.getElementById('cname').value.trim();
+  }
+
+  // ---------- 화면 전환 ----------
+  function show(id) {
+    stepId = id;
+    document.querySelectorAll('.step').forEach(s => s.classList.toggle('hidden', s.id !== id));
+    window.scrollTo(0, 0);
+    bumpIdle();
+  }
+
+  function setFoot(backText, nextText, nextEnabled, showBack) {
+    document.getElementById('foot').classList.remove('hidden');
+    const b = document.getElementById('btnBack'), n = document.getElementById('btnNext');
+    b.textContent = backText;
+    b.classList.toggle('hidden', !showBack);
+    n.textContent = nextText;
+    n.disabled = !nextEnabled;
+    n.classList.toggle('hidden', !nextText);
+  }
+
+  function hideFoot() { document.getElementById('foot').classList.add('hidden'); }
+
+  // ---------- 키패드 ----------
+  function buildKeypads() {
+    const html = KEYS.map(k => {
+      if (k === '지움') return '<button class="kp sub" data-k="back">지움</button>';
+      if (k === '입력') return '<button class="kp sub" data-k="ok">입력</button>';
+      return '<button class="kp" data-k="' + k + '">' + k + '</button>';
+    }).join('');
+    document.querySelectorAll('[data-kp]').forEach(el => { el.innerHTML = html; });
+  }
+
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('.kp');
+    if (!btn) return;
+    const k = btn.dataset.k;
+    if (k === 'ok') { goNext(); return; }
+    pressKey(k === 'back' ? 'back' : k);
+  });
+
+  function pickField(key) {
+    kpTarget = key;
+    document.querySelectorAll('.fbox').forEach(b => b.classList.toggle('active', b.dataset.f === key));
+  }
+
+  function pressKey(k) {
+    const f = FIELDS[kpTarget];
+    if (!f) return;
+    let v = form[kpTarget] || '';
+    if (k === 'back') v = v.slice(0, -1);
+    else if (v.length < f.max) v += k;
+    form[kpTarget] = v;
+    paintFields();
+  }
+
+  function paintFields() {
+    Object.keys(FIELDS).forEach(key => {
+      const el = document.getElementById('v-' + key);
+      if (!el) return;
+      const v = form[key];
+      el.textContent = v ? FIELDS[key].fmt(v) : el.dataset.ph;
+      el.classList.toggle('ph', !v);
+      const n = document.getElementById('n-' + key);
+      if (n && document.activeElement !== n) n.value = v ? FIELDS[key].fmt(v) : '';
+    });
+  }
+
+  // ---------- 선택 버튼 ----------
+  function pickGender(g) {
+    form.gender = g;
+    document.querySelectorAll('#genderGrid .choice').forEach(b => b.classList.toggle('on', b.dataset.g === g));
+  }
+
+  // 학년 버튼 (아동 학기)
+  function renderGrades() {
+    const grid = document.getElementById('gradeGrid');
+    grid.innerHTML = GRADE_LIST.map(g => '<button class="choice" data-gr="' + esc(g) + '">' +
+      esc(g === '미취학' ? '미취학' : g.indexOf('중') === 0 ? g + '학년' : g + '학년') + '</button>').join('');
+    grid.onclick = e => {
+      const btn = e.target.closest('.choice');
+      if (btn) pickGrade(btn.dataset.gr);
+    };
+  }
+
+  function pickGrade(g) {
+    form.grade = g;
+    document.querySelectorAll('#gradeGrid .choice').forEach(b => b.classList.toggle('on', b.dataset.gr === g));
+  }
+
+  // 학년이 강좌 대상에 맞는지 (범위가 없으면 누구나)
+  function gradeOk(c) {
+    if (!c.gradeMin && !c.gradeMax) return true;
+    if (!form.grade) return true;
+    const idx = GRADE_LIST.indexOf(form.grade);
+    const lo = c.gradeMin ? GRADE_LIST.indexOf(c.gradeMin) : 0;
+    const hi = c.gradeMax ? GRADE_LIST.indexOf(c.gradeMax) : GRADE_LIST.length - 1;
+    return idx >= lo && idx <= hi;
+  }
+
+  function gradeRangeText(c) {
+    if (!c.gradeMin && !c.gradeMax) return '전체 학년';
+    const lab = g => g === '미취학' ? '미취학' : g + (g.indexOf('중') === 0 ? '학년' : '학년');
+    return (c.gradeMin ? lab(c.gradeMin) : '') + ' ~ ' + (c.gradeMax ? lab(c.gradeMax) : '');
+  }
+
+  // 두 강좌가 시간이 겹치는지 (특강은 날짜, 정규 수업은 요일 기준)
+  function conflict(a, b) {
+    if (!a.start || !a.end || !b.start || !b.end) return false;
+    if (!(a.start < b.end && a.end > b.start)) return false;
+    if (a.type === '특강' && b.type === '특강') return (a.dates || []).some(d => (b.dates || []).indexOf(d) !== -1);
+    const wa = a.weekdays && a.weekdays.length ? a.weekdays : [a.day];
+    const wb = b.weekdays && b.weekdays.length ? b.weekdays : [b.day];
+    return wa.some(w => wb.indexOf(w) !== -1);
+  }
+
+  // 수강료 면제 항목 버튼 (학기 설정값)
+  function renderBenefits() {
+    const grid = document.getElementById('benefitGrid');
+    grid.innerHTML = benefits.map((b, i) => {
+      const wide = benefits.length % 2 === 1 && i === benefits.length - 1 ? ' wide' : '';
+      return '<button class="choice' + wide + '" data-b="' + esc(b) + '">' + esc(b === '해당없음' ? '해당 없음' : b) + '</button>';
+    }).join('');
+    grid.onclick = e => {
+      const btn = e.target.closest('.choice');
+      if (btn) pickBenefit(btn.dataset.b);
+    };
+    pickBenefit(benefits.indexOf(form.benefit) !== -1 ? form.benefit : benefits[0]);
+  }
+
+  function pickBenefit(b) {
+    form.benefit = b;
+    document.querySelectorAll('#benefitGrid .choice').forEach(x => x.classList.toggle('on', x.dataset.b === b));
+  }
+
+  function toggleConsent() {
+    form.consent = !form.consent;
+    document.getElementById('consentBox').classList.toggle('on', form.consent);
+    document.getElementById('consentMark').textContent = form.consent ? '✓' : '';
+    updateConfirmButtons();
+  }
+
+  // ---------- 처음 · 신청 흐름 ----------
+  function resetAll(toHome) {
+    clearTimeout(doneTimer);
+    Object.assign(form, { name: '', guardian: '', grade: '', gender: '', benefit: '해당없음', dob: '', phone: '', consent: false, cname: '', cdob: '', cphone: '' });
+    pickGrade('');
+    document.getElementById('guardian').value = '';
+    selected = [];
+    currentUserJob = null;
+    document.getElementById('name').value = '';
+    document.getElementById('cname').value = '';
+    pickGender('');
+    pickBenefit(benefits[0]);
+    document.getElementById('consentBox').classList.remove('on');
+    document.getElementById('consentMark').textContent = '';
+    paintFields();
+    renderCourses();
+    if (toHome) { hideFoot(); show('sHome'); }
+  }
+
+  // 신청 완료 화면: 남은 시간을 보여 주고, 시간이 지나면 처음 화면으로 (버튼으로 바로 가기도 가능)
+  function startDoneCountdown() {
+    clearTimeout(doneTimer);
+    clearInterval(doneTimer);
+    let left = Math.round(DONE_MS / 1000);
+    const show = () => {
+      const el = document.getElementById('doneCount');
+      if (el) el.textContent = left + '초 뒤 처음 화면으로 돌아갑니다';
+    };
+    show();
+    doneTimer = setInterval(() => {
+      left -= 1;
+      if (left <= 0) return goHomeNow();
+      show();
+    }, 1000);
+  }
+
+  function goHomeNow() {
+    clearInterval(doneTimer);
+    resetAll(true);
+  }
+
+  function startApply() {
+    resetAll(false);
+    pickField('dob');
+    goStep('sInfo');
+  }
+
+  // 강좌별 접수 현황 화면 (이름·연락처는 가려서 보여 줌)
+  function openStatus() {
+    window.top.location.href = '__WEB_APP_URL__?page=status&term=' + encodeURIComponent(TERM);
+  }
+
+  function startCheck() {
+    resetAll(false);
+    pickField('cdob');
+    goStep('sCheck');
+  }
+
+  function goStep(id) {
+    show(id);
+    if (id === 'sInfo') {
+      setFoot('홈으로', '다음', true, true);
+    } else if (id === 'sNum') {
+      setFoot('이전', '다음', true, true);
+    } else if (id === 'sCourse') {
+      curDay = DAYS.find(d => courses.some(c => inDay(c, d))) || '월';
+      renderDayTabs();
+      renderCourses();
+      updateCourseButtons();
+    } else if (id === 'sConfirm') {
+      renderConfirm();
+      updateConfirmButtons();
+    } else if (id === 'sCheck') {
+      setFoot('홈으로', '조회하기', true, true);
+    } else if (id === 'sResult') {
+      setFoot('처음으로', '', false, true);
+    }
+  }
+
+  function goNext() {
+    syncNames();
+    if (stepId === 'sInfo') {
+      if (!form.name) return alert(group === '아동' ? '아동 성함을 적어 주세요.' : '성함을 적어 주세요.');
+      if (group === '아동' && !form.guardian) return alert('보호자 성함을 적어 주세요.');
+      if (group === '아동' && !form.grade) return alert('학년을 골라 주세요.');
+      if (!form.gender) return alert('성별을 골라 주세요.');
+      goStep('sNum');
+    } else if (stepId === 'sNum') {
+      if (form.dob.length !== 6) return alert('생년월일 6자리를 눌러 주세요.');
+      if (!/^01[016789]\d{7,8}$/.test(form.phone)) return alert('연락처를 바르게 눌러 주세요.');
+      const age = ageAt(form.dob, refDate);
+      if (age < ageRange[0] || age > ageRange[1]) {
+        return alert('이 배움터는 ' + cutoffText + ' 신청할 수 있어요.\n(만 ' + ageRange[0] + '세 이상' + (ageRange[1] >= 120 ? '' : ' ~ ' + ageRange[1] + '세 이하') + ')');
+      }
+      checkJobWithName();
+      goStep('sCourse');
+    } else if (stepId === 'sCourse') {
+      if (!selected.length) return alert('강좌를 한 개 이상 골라 주세요.');
+      goStep('sConfirm');
+    } else if (stepId === 'sConfirm') {
+      submitData();
+    } else if (stepId === 'sCheck') {
+      checkApp();
+    }
+  }
+
+  function goBack() {
+    if (stepId === 'sInfo' || stepId === 'sCheck' || stepId === 'sResult') {
+      resetAll(true);
+    } else if (stepId === 'sNum') {
+      pickField('dob');
+      goStep('sInfo');
+    } else if (stepId === 'sCourse') {
+      goStep('sNum');
+    } else if (stepId === 'sConfirm') {
+      goStep('sCourse');
+    }
+  }
+
+  // 노인일자리 참여자 확인 (이름 + 생년월일)
+  function checkJobWithName() {
+    const name = form.name.replace(/\s/g, '');
+    if (name && form.dob.length === 6) {
+      currentUserJob = jobTimes[name + '_' + form.dob] || null;
+    }
+  }
+
+  // ---------- 강좌 ----------
+  // 강좌가 그 탭(요일 또는 특강)에 보이는지: 정규는 주 2~3일 가능, 특강은 특강 탭
+  function inDay(c, d) {
+    if (d === '특강') return c.type === '특강';
+    return c.type !== '특강' && (c.weekdays && c.weekdays.length ? c.weekdays : [c.day]).indexOf(d) !== -1;
+  }
+
+  function renderDayTabs() {
+    const tabs = document.getElementById('dayTabs');
+    // 강좌가 하나라도 있는 요일만 탭으로 보여 줌 (특강만 있으면 특강 탭만)
+    const tabList = DAYS.filter(d => courses.some(c => inDay(c, d)))
+      .concat(courses.some(c => c.type === '특강') ? ['특강'] : []);
+    if (tabList.length && tabList.indexOf(curDay) === -1) curDay = tabList[0];
+    tabs.innerHTML = tabList.map(d => {
+      const n = selected.filter(i => inDay(courses[i], d)).length;
+      return '<button class="day-tab' + (d === curDay ? ' on' : '') + '" onclick="setDay(\'' + d + '\')">' + d +
+        (n ? '<span class="cnt">' + n + '</span>' : '') + '</button>';
+    }).join('');
+  }
+
+  function setDay(d) {
+    curDay = d;
+    renderDayTabs();
+    renderCourses();
+  }
+
+  // 날짜 한 칸: "2027-01-13" → "1/13(수)"
+  function dateLabel_(ymd) {
+    const m = String(ymd).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return String(ymd);
+    const wk = ['일', '월', '화', '수', '목', '금', '토'][new Date(+m[1], +m[2] - 1, +m[3]).getDay()];
+    return (+m[2]) + '/' + (+m[3]) + '(' + wk + ')';
+  }
+
+  // 강좌 카드 안의 정보 줄: 날짜(특강) 또는 요일(정규) · 시간 · 대상 · 수강료를 항목별로 나눠 보여 줌
+  function courseInfoHtml(c, fee) {
+    const rows = [];
+    if (c.type === '특강' && c.dates && c.dates.length) {
+      rows.push(['날짜', c.dates[0].slice(0, 4) + '년 ' + c.dates.map(dateLabel_).join(', ')]);
+    } else if (c.weekdays && c.weekdays.length) {
+      rows.push(['요일', c.weekdays.map(w => w + '요일').join(' · ')]);
+    }
+    rows.push(['시간', (c.start || '미지정') + ' ~ ' + (c.end || '미지정')]);
+    if (c.gradeMin || c.gradeMax) rows.push(['대상', gradeRangeText(c)]);
+    if (fee) rows.push(['수강료', fee]);
+    return '<div class="cinfo">' + rows.map(r =>
+      '<div class="crow"><span class="ck">' + esc(r[0]) + '</span><span class="cv">' + esc(r[1]) + '</span></div>').join('') + '</div>';
+  }
+
+  // 과목별 안내사항 창 (재료비, 준비물, 주의사항 등 강좌정보 시트의 '안내사항')
+  function showCourseNotice(idx) {
+    const c = courses[idx];
+    if (!c || !c.courseNotice) return;
+    document.getElementById('noticeSheetTitle').textContent = '📌 ' + c.name + ' 안내사항';
+    document.getElementById('noticeSheetBody').textContent = c.courseNotice;
+    document.getElementById('noticeSheet').classList.remove('hidden');
+  }
+
+  function closeCourseNotice() {
+    document.getElementById('noticeSheet').classList.add('hidden');
+  }
+
+  function renderCourses() {
+    const list = document.getElementById('courseList');
+    if (!list) return;
+    const items = courses.filter(c => inDay(c, curDay));
+    if (!items.length) {
+      list.innerHTML = '<div class="empty">이 요일에는 신청할 강좌가 없어요</div>';
+      return;
+    }
+    list.innerHTML = items.map(c => {
+      const idx = courses.indexOf(c);
+      const on = selected.includes(idx);
+      const parts = String(c.display).split('|').map(s => s.trim());
+      const name = parts[0];
+      const fee = parts.length > 1 ? parts[parts.length - 1] : '';
+      let cls = 'ok', text = '여유 ' + c.remaining + '석';
+      if (courseMode === '선착순') {
+        if (c.current >= c.quota) { cls = 'warn'; text = '정원 마감 · 대기 접수'; }
+        else if (c.remaining <= 3) { cls = 'warn'; text = '마감 임박 · ' + c.remaining + '석 남음'; }
+      } else {
+        if (c.current >= c.quota) { cls = 'bad'; text = '추첨 예정 (정원 초과 ' + (c.current - c.quota) + '명)'; }
+        else if (c.remaining <= 3) { cls = 'warn'; text = '마감 임박 · ' + c.remaining + '석 남음'; }
+      }
+      const gradeBad = !gradeOk(c);
+      if (gradeBad) { cls = 'bad'; text = '선택한 학년 대상 아님'; }
+      const closed = (!waitAllowed && c.current >= c.quota && !on) || (gradeBad && !on);
+      if (closed && !gradeBad) { cls = 'bad'; text = '정원 마감 (신청 불가)'; }
+      return '<div class="course' + (on ? ' on' : '') + (closed ? ' closed' : '') + '" onclick="toggleCourse(' + idx + ')">' +
+        '<div class="mark">✓</div>' +
+        '<div class="body"><div class="cname">' + esc(name) + '</div>' +
+        courseInfoHtml(c, fee) +
+        (c.courseNotice ? '<button type="button" class="notice-btn" onclick="event.stopPropagation();showCourseNotice(' + idx + ')">📌 안내 보기</button>' : '') +
+        '<span class="badge ' + cls + '">' + esc(text) + '</span></div></div>';
+    }).join('');
+  }
+
+  function updateCourseButtons() {
+    setFoot('이전', '다음 (' + selected.length + '/' + maxCourses + ')', selected.length > 0, true);
+  }
+
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+  }
+
+  function toggleCourse(idx) {
+    const target = courses[idx];
+    const targetName = target.display;
+    if (!selected.includes(idx) && !gradeOk(target)) return alert('선택한 학년은 이 강좌의 대상이 아니에요.');
+    if (!waitAllowed && !selected.includes(idx) && target.current >= target.quota) {
+      return alert('정원이 마감된 강좌예요. 다른 강좌를 골라 주세요.');
+    }
+
+    if (currentUserJob && currentUserJob.start && currentUserJob.end && target.start && target.end) {
+      if (target.start < currentUserJob.end && target.end > currentUserJob.start) {
+        return alert('노인일자리 활동 시간(' + currentUserJob.start + '~' + currentUserJob.end + ')과 겹치는 강좌라 고를 수 없어요.');
+      }
+    }
+
+    if (selected.includes(idx)) {
+      selected = selected.filter(i => i !== idx);
+    } else {
+      if (selected.length >= maxCourses) return alert('최대 ' + maxCourses + '개까지 고를 수 있어요.');
+
+      if (restrictions) {
+        for (let group of restrictions) {
+          const myMatch = group.find(g => targetName.includes(g));
+          if (myMatch) {
+            for (let sIdx of selected) {
+              const selName = courses[sIdx].display;
+              const otherMatch = group.find(g => selName.includes(g));
+              if (otherMatch && otherMatch !== myMatch) {
+                return alert("'" + myMatch + "' 강좌는 '" + otherMatch + "' 강좌와 함께 들을 수 없어요.\n둘 중 하나만 골라 주세요.");
+              }
+            }
+          }
+        }
+      }
+
+      const overlap = selected.some(sIdx => conflict(courses[sIdx], target));
+      if (overlap) return alert('이미 고른 강좌와 시간이 겹쳐요.');
+
+      selected.push(idx);
+    }
+    renderDayTabs();
+    renderCourses();
+    updateCourseButtons();
+  }
+
+  // ---------- 확인 ----------
+  function renderConfirm() {
+    const child = group === '아동';
+    const info = [
+      [child ? '아동 성함' : '성함', form.name]
+    ];
+    if (child) info.push(['보호자 성함', form.guardian], ['학년', form.grade === '미취학' ? '미취학' : form.grade + '학년']);
+    info.push(['성별', form.gender], ['생년월일', form.dob], [child ? '보호자 연락처' : '연락처', fmtPhone(form.phone)], ['면제 해당', form.benefit]);
+    document.getElementById('sumInfo').innerHTML = info.map(r =>
+      '<div class="sum-row"><span class="k">' + r[0] + '</span><span class="v">' + esc(r[1]) + '</span></div>').join('');
+    document.getElementById('sumCourses').innerHTML = '<div class="sum-row" style="border:0;padding-bottom:6px"><span class="k">선택한 강좌 ' + selected.length + '개</span></div>' +
+      selected.map(i => {
+        const c = courses[i];
+        return '<div class="sum-course">' + esc(String(c.display).split('|')[0].trim()) +
+          '<small>' + (c.type === '특강' ? '특강 · ' + esc((c.dates || []).join(', ')) : esc((c.weekdays && c.weekdays.length ? c.weekdays : [c.day]).map(d => d + '요일').join(', '))) + ' · ' + esc(c.start) + ' ~ ' + esc(c.end) + '</small></div>';
+      }).join('');
+  }
+
+  function updateConfirmButtons() {
+    setFoot('이전', '신청 완료', form.consent, true);
+  }
+
+  // ---------- 서버 ----------
+  function submitData() {
+    if (!form.consent) return alert('개인정보 동의에 체크해 주세요.');
+    const phone = fmtPhone(form.phone);
+    if (!PHONE_RE.test(phone)) return alert('연락처를 바르게 눌러 주세요.');
+    const btn = document.getElementById('btnNext');
+    btn.disabled = true;
+    btn.textContent = '접수 중...';
+    google.script.run
+      .withSuccessHandler(msg => {
+        document.getElementById('successMsg').textContent = msg || '접수가 완료되었습니다';
+        hideFoot();
+        show('sDone');
+        startDoneCountdown();
+      })
+      .withFailureHandler(err => {
+        btn.disabled = false;
+        btn.textContent = '신청 완료';
+        alert(err.message);
+      })
+      .submitForm({
+        name: form.name, guardian: form.guardian, grade: form.grade, dob: form.dob, phone: phone, gender: form.gender, benefit: form.benefit,
+        term: TERM, selectedCourses: selected.map(i => courses[i].display)
+      });
+  }
+
+  function checkApp() {
+    syncNames();
+    const name = form.cname;
+    const dob = form.cdob;
+    const phone = fmtPhone(form.cphone);
+    if (!name) return alert('성함을 적어 주세요.');
+    if (dob.length !== 6) return alert('생년월일 6자리를 눌러 주세요.');
+    if (!PHONE_RE.test(phone)) return alert('연락처를 바르게 눌러 주세요.');
+
+    google.script.run
+      .withSuccessHandler(res => {
+        if (!res.applied) return alert('입력하신 정보와 맞는 신청 내역이 없어요.');
+        window.rvCtx = { phone: phone };
+        goStep('sResult');
+        renderUnifiedResultUI(res, name, dob, true);
+      })
+      .withFailureHandler(err => alert('조회 중 오류가 생겼어요: ' + err.message))
+      .checkTotalStatus(name, phone, dob, TERM);
+  }
+
+  // ---------- 화면 멈춤 자동 처리 ----------
+  function bumpIdle() {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      if (stepId !== 'sHome' && stepId !== 'sDone') resetAll(true);
+    }, IDLE_MS);
+  }
+  ['pointerdown', 'keydown', 'input'].forEach(ev => document.addEventListener(ev, bumpIdle, true));
+
+  // ---------- 시작 ----------
   window.addEventListener('DOMContentLoaded', () => {
+    buildKeypads();
+    bindNative();
+    paintFields();
     google.script.run
       .withSuccessHandler(base64Data => {
         if (base64Data) document.getElementById('mainLogoImg').src = base64Data;
       })
-      .withFailureHandler(err => console.log('로고 로딩 실패: ' + err.message))
+      .withFailureHandler(() => {})
       .getWelfareLogoData();
   });
 
@@ -164,186 +998,33 @@
         courses = data.courses || [];
         jobTimes = data.jobTimes || {};
         restrictions = data.restrictions || [];
+        courseMode = data.mode || '추첨';
+        group = data.group || '어르신';
+        // 나이 기준을 못 받으면 대상별 기본값으로 막음 (빈 값으로 통과시키지 않음)
+        const defAge = { '어르신': [60, 120], '성인': [20, 64], '아동': [6, 13] }[data.group || '어르신'] || [60, 120];
+        ageRange = [Number(data.ageMin) > 0 ? Number(data.ageMin) : defAge[0], Number(data.ageMax) > 0 ? Number(data.ageMax) : defAge[1]];
+        refDate = data.refDate || '';
+        cutoffText = data.cutoffText || '';
+        document.getElementById('yearHint').textContent = (refDate ? '기준일 ' + refDate + ' · ' : '') + cutoffText + ' 신청 가능';
+        benefits = (data.benefits && data.benefits.length) ? data.benefits : ['해당없음'];
+        waitAllowed = data.waitAllowed !== false;
+        renderBenefits();
+        maxCourses = data.maxCourses || 5;
+        document.getElementById('courseHint').textContent = '최대 ' + maxCourses + '개까지 고를 수 있어요. 한 번 더 누르면 취소돼요.';
+        applyGroup();
         renderCourses();
       })
-      .withFailureHandler(err => alert('강좌 정보를 불러오지 못했습니다: ' + err.message))
+      .withFailureHandler(err => alert('강좌 정보를 불러오지 못했어요: ' + err.message))
       .getInitialData(TERM);
   };
-
-  function checkJobTimeRealtime() {
-    const name = document.getElementById('userName').value.trim().replace(/\s/g,'');
-    const dob = document.getElementById('userDob').value.trim().replace(/[^0-9]/g, "");
-    if(name && dob.length === 6) {
-      const key = name + "_" + dob;
-      if(jobTimes[key]) {
-        currentUserJob = jobTimes[key];
-        alert(`[확인] 노인일자리 참여자입니다.\n활동시간(${currentUserJob.start}~${currentUserJob.end})과 겹치는 강좌는 요일 상관없이 제외됩니다.`);
-      } else { currentUserJob = null; }
-    }
-    selected = []; renderCourses();
-  }
-
-  // 정원 초과 시 '추첨예정(정원초과 X명)'으로 표시
-  function renderCourses() {
-    const list = document.getElementById('courseList'); list.innerHTML = '';
-    ['월','화','수','목','금'].forEach(d => {
-      const items = courses.filter(c => c.day === d);
-      if (items.length) {
-        const h = document.createElement('div'); h.className = 'day-header'; h.innerText = d + '요일'; list.appendChild(h);
-        items.forEach(c => {
-          const idx = courses.indexOf(c);
-          const div = document.createElement('div');
-          div.className = `course-item ${selected.includes(idx) ? 'selected' : ''}`;
-
-          let badgeStyle = "background-color: #2f9e44; color: white;";
-          let statusText = `잔여 ${c.remaining}석 (신청 ${c.current}명)`;
-
-          if (c.current >= c.quota) {
-            badgeStyle = "background-color: #e03131; color: white;";
-            const overCount = c.current - c.quota;
-            statusText = `🚨 추첨예정 (정원초과 ${overCount}명)`;
-          } else if (c.remaining <= 3) {
-            badgeStyle = "background-color: #f08c00; color: white;";
-            statusText = `⏳ 마감임박 (${c.remaining}석 남음 / 신청 ${c.current}명)`;
-          }
-
-          div.innerHTML = `
-            <div class="d-flex justify-content-between align-items-center">
-              <div>
-                <strong style="font-size: 1.1rem;">${c.display}</strong> <br>
-                <small class="text-muted">🕒 시간: ${c.start || '미지정'} ~ ${c.end || '미지정'}</small>
-              </div>
-              <div class="text-end" style="min-width: 190px; font-size: 0.85rem;">
-                <span class="badge bg-secondary mb-1" style="font-size: 0.75rem;">정원 ${c.quota}명</span> <br>
-                <span class="badge" style="${badgeStyle} font-size: 0.8rem; font-weight: bold; padding: 5px 10px; border-radius: 8px;">
-                  ${statusText}
-                </span>
-              </div>
-            </div>
-          `;
-
-          div.onclick = () => toggleCourse(idx);
-          list.appendChild(div);
-        });
-      }
-    });
-  }
-
-  function toggleCourse(idx) {
-    const target = courses[idx];
-    const targetName = target.display;
-
-    // 노인일자리 시간 중복 체크
-    if (currentUserJob && currentUserJob.start && currentUserJob.end) {
-      if (target && target.start && target.end) {
-        if (target.start < currentUserJob.end && target.end > currentUserJob.start) {
-          return alert(`[선택 불가] 노인일자리 시간(${currentUserJob.start}~${currentUserJob.end})과 중복됩니다.`);
-        }
-      }
-    }
-
-    if (selected.includes(idx)) {
-      selected = selected.filter(i => i !== idx);
-    } else {
-      if (selected.length >= 5) return alert("최대 5개 가능합니다.");
-
-      // 중복 신청 제한 그룹 체크
-      if (typeof restrictions !== 'undefined' && restrictions) {
-        for (let group of restrictions) {
-          const myMatch = group.find(gName => targetName.includes(gName));
-          if (myMatch) {
-            for (let sIdx of selected) {
-              const selName = courses[sIdx].display;
-              const otherMatch = group.find(gName => selName.includes(gName));
-              if (otherMatch && otherMatch !== myMatch) {
-                return alert(`[중복 신청 제한]\n\n'${myMatch}' 강좌는 '${otherMatch}' 강좌와 동시에 신청할 수 없습니다.\n둘 중 하나만 선택해 주세요.`);
-              }
-            }
-          }
-        }
-      }
-
-      // 선택한 다른 강좌와 시간 중복 체크
-      const isOverlap = selected.some(sIdx => {
-        const selC = courses[sIdx];
-        if (selC.day !== target.day) return false;
-        if (!target.start || !target.end || !selC.start || !selC.end) return false;
-        return (target.start < selC.end && target.end > selC.start);
-      });
-
-      if (isOverlap) return alert("선택한 다른 강좌와 시간이 겹칩니다.");
-
-      selected.push(idx);
-    }
-    renderCourses();
-  }
-
-  function goToCheckPage() {
-    window.top.location.href = '__WEB_APP_URL__?mode=check&term=' + encodeURIComponent(TERM);
-  }
-
-  function submitData() {
-    const name = document.getElementById('userName').value.trim();
-    const dob = document.getElementById('userDob').value.trim();
-    const phone = document.getElementById('userPhone').value.trim();
-    const gender = document.querySelector('input[name="gender"]:checked')?.value;
-    const benefit = document.getElementById('benefit').value;
-    const consent = document.getElementById('consent').checked;
-    if (!name || !dob || !phone || !gender || !consent) return alert("필수 항목을 입력하세요.");
-    if (!PHONE_RE.test(phone)) return alert("연락처는 010-0000-0000 형식으로 입력해 주세요.");
-    if (selected.length === 0) return alert("과목을 선택하세요.");
-
-    const btn = document.getElementById('submitBtn'); btn.disabled = true; btn.innerText = "신청 중...";
-    google.script.run
-      .withSuccessHandler(msg => {
-        document.getElementById('mainView').style.display = 'none';
-        document.getElementById('successView').style.display = 'block';
-        document.getElementById('successMsg').innerText = msg;
-      })
-      .withFailureHandler(err => {
-        btn.disabled = false; btn.innerText = "수강신청 완료하기";
-        alert(err.message);
-      })
-      .submitForm({ name, dob, phone, gender, benefit, term: TERM, selectedCourses: selected.map(i => courses[i].display) });
-  }
-
-  function showCheckView() { document.getElementById('mainView').style.display='none'; document.getElementById('checkView').style.display='block'; }
-  function hideCheckView() { document.getElementById('checkView').style.display='none'; document.getElementById('resultView').style.display='none'; document.getElementById('mainView').style.display='block'; }
-
-  function goToNewApplication() {
-    window.top.location.href = '__WEB_APP_URL__?term=' + encodeURIComponent(TERM);
-  }
-
-  function goToCheckDirectly() {
-    const name = document.getElementById('userName').value.trim();
-    const dob = document.getElementById('userDob').value.trim();
-    const phone = document.getElementById('userPhone').value.trim();
-    document.getElementById('successView').style.display = 'none';
-    document.getElementById('checkView').style.display = 'block';
-    document.getElementById('chkName').value = name; document.getElementById('chkDob').value = dob; document.getElementById('chkPhone').value = phone;
-  }
-
-  function checkApp() {
-    const name = document.getElementById('chkName').value.trim();
-    const dob = document.getElementById('chkDob').value.trim();
-    const phone = document.getElementById('chkPhone').value.trim();
-    if (!name || !dob || !phone) return alert("정보를 모두 입력하세요.");
-    if (!PHONE_RE.test(phone)) return alert("연락처는 010-0000-0000 형식으로 입력해 주세요.");
-
-    google.script.run
-      .withSuccessHandler(res => {
-        if (!res.applied) return alert("입력하신 정보와 일치하는 신청 내역이 없습니다.");
-        document.getElementById('checkView').style.display = 'none';
-        document.getElementById('resultView').style.display = 'block';
-        renderUnifiedResultUI(res, name, dob, true);
-      })
-      .withFailureHandler(err => alert("조회 중 오류가 발생했습니다: " + err.message))
-      .checkTotalStatus(name, phone, dob, TERM);
-  }
-
-  function safeRefresh() {
-    window.top.location.href = '__WEB_APP_URL__?term=' + encodeURIComponent(TERM);
-  }
 </script>
+  <!-- 과목 안내사항 창 -->
+  <div id="noticeSheet" class="notice-sheet hidden" onclick="closeCourseNotice()">
+    <div class="ns-box" onclick="event.stopPropagation()">
+      <div class="ns-title" id="noticeSheetTitle"></div>
+      <div class="ns-body" id="noticeSheetBody"></div>
+      <button type="button" class="btn ns-close" onclick="closeCourseNotice()">닫기</button>
+    </div>
+  </div>
 </body>
 </html>

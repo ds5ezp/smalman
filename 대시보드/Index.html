@@ -12,11 +12,19 @@
     .menu-title .chev { margin-left: auto; font-size: .8em; transition: transform .2s; }
     .menu-group.collapsed .menu-items { display: none; }
     .menu-group.collapsed .chev { transform: rotate(-90deg); }
+    .head-info { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1 1 auto; justify-content: center; font-size: 14px; color: #4e5968; white-space: nowrap; overflow: hidden; }
+    .head-info .head-date { overflow: hidden; text-overflow: ellipsis; }
+    .head-info .head-weather { font-weight: 700; color: #1b64da; }
+    @media (max-width: 760px) { .head-info .head-date { display: none; } }
   </style>
 </head>
 <body>
   <header class="app-header">
     <span class="brand"><img id="brandLogo" alt="" class="d-none" style="height:28px;width:auto"><span>복지사업팀 업무포털</span></span>
+    <div class="head-info" id="headInfo">
+      <span class="head-date" id="headDate"></span>
+      <span class="head-weather" id="headWeather"></span>
+    </div>
     <div class="user-box">
       <div class="user-text">
         <div class="user-name" id="userName"></div>
@@ -39,6 +47,7 @@
           <a class="module" href="#" data-module="cafe" onclick="showModule('cafe'); return false;"><i class="bi bi-cup-hot"></i>꽃다비 카페 사이니지</a>
           <a class="module" href="#" data-module="led" onclick="showModule('led'); return false;"><i class="bi bi-easel"></i>전광판 관리</a>
           <a class="module" href="#" data-module="survey" onclick="showModule('survey'); return false;"><i class="bi bi-emoji-smile"></i>만족도 조사</a>
+          <a class="module" href="#" data-module="press" onclick="showModule('press'); return false;"><i class="bi bi-newspaper"></i>언론보도 모니터링</a>
         </div>
       </div>
       <div class="menu-group">
@@ -75,6 +84,7 @@
     </aside>
 
     <main class="p-3 p-md-4">
+     <div id="actionBanner" class="d-none mb-3"></div>
      <div data-module-view="lobby" class="d-none">
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
         <h4 class="mb-0">로비 사이니지</h4>
@@ -664,10 +674,11 @@
      <!-- ===================== 어르신 배움터 (4단계) ===================== -->
      <div data-module-view="learn" class="d-none">
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-        <h4 class="mb-0">어르신 배움터 접수</h4>
+        <h4 class="mb-0" id="lTitle">배움터 접수</h4>
         <div class="d-flex flex-wrap gap-2 align-items-center">
           <select id="lTerm" class="form-select form-select-sm" style="max-width:260px" onchange="changeLearnTerm()"></select>
           <a class="btn btn-sm btn-outline-secondary d-none" id="learnAppLink" target="_blank"><i class="bi bi-box-arrow-up-right me-1"></i>신청 화면</a>
+          <button class="btn btn-sm btn-outline-secondary" onclick="openLearnQr()"><i class="bi bi-qr-code me-1"></i>접수 링크·QR</button>
           <a class="btn btn-sm btn-outline-secondary" id="learnFormLink" target="_blank"><i class="bi bi-table me-1"></i>신청 시트</a>
         </div>
       </div>
@@ -677,6 +688,7 @@
         <li class="nav-item"><button class="nav-link" data-tab="lList">접수자 명단</button></li>
         <li class="nav-item"><button class="nav-link" data-tab="lLottery">추첨</button></li>
         <li class="nav-item"><button class="nav-link" data-tab="lWinners">합격자 대장</button></li>
+        <li class="nav-item"><button class="nav-link" data-tab="lTerms">학기·과목 설정</button></li>
         <li class="nav-item"><button class="nav-link" data-tab="lSettings">일정·시트</button></li>
       </ul>
 
@@ -706,14 +718,23 @@
             </table>
           </div>
         </div>
+        <div class="card p-3 mt-3">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h6 class="fw-bold mb-0">신청 화면 미리보기 <span class="text-muted small fw-normal">(세로 화면 기준)</span></h6>
+            <button class="btn btn-sm btn-outline-primary" id="lPrevBtn" onclick="toggleLearnPreview()">미리보기 켜기</button>
+          </div>
+          <div class="preview-wrap" id="lPreviewWrap" data-w="1080" data-h="1920" style="height:70vh"><div class="preview-placeholder small">미리보기 켜기를 누르면 지금 선택한 학기의 신청 화면이 여기에 나옵니다.</div></div>
+          <div class="small text-muted mt-2">미리보기에 '현재 파일을 열 수 없습니다'가 나오면 브라우저에 구글 계정이 여러 개 로그인된 경우예요. <a id="lPrevNewTab" target="_blank">새 창에서 보기 <i class="bi bi-box-arrow-up-right"></i></a></div>
+        </div>
       </section>
 
       <!-- 접수자 명단 -->
       <section data-panel="lList" class="d-none">
         <div class="card p-3">
           <div class="d-flex flex-wrap gap-2 mb-3">
-            <input id="lSearch" class="form-control" style="max-width:260px" placeholder="이름·생년월일·연락처 검색" oninput="renderLearnList()">
-            <select id="lCourseFilter" class="form-select" style="max-width:260px" onchange="renderLearnList()"><option value="">전체 강좌</option></select>
+            <input id="lSearch" class="form-control" style="max-width:260px" placeholder="이름·생년월일·연락처 검색" oninput="renderLearnList()"><label class="small align-self-center text-nowrap"><input type="checkbox" id="lShowCancel" class="form-check-input me-1" onchange="renderLearnList()">취소한 사람 보이기</label><button class="btn btn-sm btn-outline-secondary text-nowrap" onclick="downloadLearnCsv()"><i class="bi bi-download me-1"></i>엑셀(CSV) 받기</button><button class="btn btn-sm btn-outline-secondary text-nowrap" onclick="printLearnList()"><i class="bi bi-printer me-1"></i>인쇄</button>
+            <select id="lViewMode" class="form-select" style="max-width:200px" onchange="renderLearnList()"><option value="사람별">사람별 (신청 강좌 전부)</option><option value="강좌별">강좌별 (강좌 신청자)</option><option value="전체">전체 (강좌마다 한 줄)</option></select>
+            <select id="lCourseFilter" class="form-select" style="max-width:260px" onchange="renderLearnList()" disabled><option value="">강좌 선택</option></select>
             <span class="small text-muted align-self-center" id="lListCount"></span>
           </div>
           <div class="table-responsive">
@@ -763,14 +784,127 @@
           </div>
           <div class="table-responsive">
             <table class="table table-sm align-middle" id="lwTable">
-              <thead><tr><th>성명</th><th>생년월일</th><th>연락처</th><th>합격 강좌</th><th>대기</th><th>면제</th><th class="text-end">수강료</th></tr></thead>
-              <tbody id="lwRows"><tr class="loading-row"><td colspan="7">불러오는 중…</td></tr></tbody>
+              <thead><tr><th>성명</th><th>생년월일</th><th>연락처</th><th>합격 강좌</th><th>안내 확인</th><th>대기</th><th>면제</th><th class="text-end">수강료</th></tr></thead>
+              <tbody id="lwRows"><tr class="loading-row"><td colspan="8">불러오는 중…</td></tr></tbody>
             </table>
           </div>
         </div>
       </section>
 
       <!-- 일정·시트 -->
+      <!-- 학기·과목·조건 설정 -->
+      <section data-panel="lTerms" class="d-none">
+        <div class="row g-3">
+          <div class="col-12 col-lg-5">
+            <div class="card p-3 mb-3">
+              <h6 class="mb-2">학기 목록</h6>
+              <div id="ltList" class="small"></div>
+            </div>
+            <div class="card p-3">
+              <h6 class="mb-3">새 학기 만들기</h6>
+              <div class="row g-2">
+                <div class="col-12"><label class="form-label small">대상</label>
+                  <select id="ntGroup" class="form-select form-select-sm"><option value="어르신">어르신 배움터 (추첨)</option><option value="성인">성인 배움터 (선착순, 20~64세)</option><option value="아동">아동 배움터 (선착순, 6~13세, 보호자 입력)</option></select>
+                </div>
+                <div class="col-6"><label class="form-label small">학기ID</label><input id="ntId" class="form-control form-control-sm" placeholder="예) 2027H1"></div>
+                <div class="col-6"><label class="form-label small">학기명</label><input id="ntName" class="form-control form-control-sm" placeholder="예) 2027년 상반기 어르신 배움터"></div>
+                <div class="col-12"><label class="form-label small">접수 시작</label><input type="datetime-local" id="ntStart" class="form-control form-control-sm"></div>
+                <div class="col-12"><label class="form-label small">접수 마감</label><input type="datetime-local" id="ntEnd" class="form-control form-control-sm"></div>
+                <div class="col-12"><label class="form-label small">결과 발표</label><input type="datetime-local" id="ntResult" class="form-control form-control-sm"></div>
+              </div>
+              <button class="btn btn-primary mt-3 w-100" onclick="createLearnTermValue()">학기 만들기 (시트 자동 생성)</button>
+              <p class="small text-muted mt-2 mb-0">신청 시트와 강좌정보 시트를 새로 만들고 학기 목록에 추가합니다. 처음에는 '사용 안 함' 상태이고, 강좌를 넣은 뒤 목록에서 '사용으로 전환'을 누르면 접수 화면이 이 학기로 바뀝니다. 신청 항목과 접수 주소는 지금 사용 중인 학기에서 가져옵니다.</p>
+            </div>
+          </div>
+          <div class="col-12 col-lg-7">
+            <div class="card p-3 mb-3">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <h6 class="mb-0">과목 관리</h6>
+                <select id="ctTerm" class="form-select form-select-sm" style="max-width:260px" onchange="loadCourseAdmin()"></select>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-sm align-middle small mb-2">
+                  <thead><tr><th>요일</th><th>과목명</th><th>시간</th><th class="text-end">정원</th><th>수강료</th><th>강의실</th><th class="text-end">신청</th><th></th></tr></thead>
+                  <tbody id="ctRows"></tbody>
+                </table>
+              </div>
+              <div class="border rounded-3 p-2 bg-light">
+                <div class="fw-semibold small mb-2" id="ctFormTitle">과목 추가</div>
+                <div class="row g-2">
+                  <div class="col-12"><div class="small text-muted mb-1">요일 (정규는 주 2~3일도 선택 가능)</div><div class="d-flex flex-wrap gap-3"><label class="form-check"><input class="form-check-input ctDayChk" type="checkbox" value="월"> 월</label><label class="form-check"><input class="form-check-input ctDayChk" type="checkbox" value="화"> 화</label><label class="form-check"><input class="form-check-input ctDayChk" type="checkbox" value="수"> 수</label><label class="form-check"><input class="form-check-input ctDayChk" type="checkbox" value="목"> 목</label><label class="form-check"><input class="form-check-input ctDayChk" type="checkbox" value="금"> 금</label></div></div>
+                  <div class="col-8 col-md-5"><input id="ctName" class="form-control form-control-sm" placeholder="과목명"></div>
+                  <div class="col-6 col-md-3"><input id="ctStart" class="form-control form-control-sm" placeholder="시작 10:00"></div>
+                  <div class="col-6 col-md-3"><input id="ctEnd" class="form-control form-control-sm" placeholder="종료 11:30"></div>
+                  <div class="col-4 col-md-2"><input id="ctQuota" type="number" min="1" class="form-control form-control-sm" placeholder="정원"></div>
+                  <div class="col-4 col-md-3"><input id="ctFee" type="number" min="0" class="form-control form-control-sm" placeholder="수강료(원)"></div>
+                  <div class="col-4 col-md-4"><input id="ctRoom" class="form-control form-control-sm" placeholder="강의실"></div>
+                  <div class="col-4 col-md-3"><select id="ctType" class="form-select form-select-sm" onchange="toggleCourseType()"><option value="정규">정규 (요일 반복)</option><option value="특강">특강 (날짜 지정)</option></select></div>
+                  <div class="col-4 col-md-3"><select id="ctGradeMin" class="form-select form-select-sm" onchange="updateGradeHint()"><option value="">전체</option><option>미취학</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>중1</option><option>중2</option><option>중3</option></select></div>
+                  <div class="col-4 col-md-3"><select id="ctGradeMax" class="form-select form-select-sm" onchange="updateGradeHint()"><option value="">전체</option><option>미취학</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>중1</option><option>중2</option><option>중3</option></select></div>
+                  <div class="col-12"><div class="small text-muted" style="line-height:1.6">
+                    학년 제한 설정 방법: <b>왼쪽 = 최소 학년, 오른쪽 = 최대 학년</b>입니다. 예) 왼쪽 <b>1</b>, 오른쪽 <b>3</b> → 1~3학년만 신청 가능 · 둘 다 <b>전체</b> → 학년 제한 없음 · 둘 다 <b>3</b> → 3학년만 신청 가능<br>
+                    <span id="ctGradeHint" class="fw-semibold text-dark"></span>
+                  </div></div>
+                  <div class="col-12 col-md-3" id="ctDatesBox" style="display:none"><input id="ctDates" class="form-control form-control-sm" placeholder="특강 날짜 예) 2027-03-03, 2027-03-05"></div>
+                  <div class="col-12"><div class="small text-muted mb-1">안내사항 (재료비, 준비물, 주의사항 등 · 줄바꿈 가능 · 어르신이 신청 화면과 합격 결과에서 봅니다)</div><textarea id="ctNotice" class="form-control form-control-sm" rows="3" placeholder="예) 재료비 15,000원은 강사에게 직접 냅니다. 앞치마를 챙겨 오세요."></textarea></div>
+                  <div class="col-12 d-flex gap-2">
+                    <button class="btn btn-primary btn-sm" id="ctSaveBtn" onclick="saveCourseValue()">추가</button>
+                    <button class="btn btn-light btn-sm" onclick="resetCourseForm()">입력 지우기</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="card p-3 mb-3">
+              <h6 class="mb-2">신청 조건 · 결과 화면 안내</h6>
+              <p class="small text-muted mb-2">나이와 과목 수는 비워 두면 기본값(어르신 60세 이상, 성인 20~64세, 아동 6~13세, 최대 5과목)을 씁니다.</p>
+              <div class="row g-2 mb-2">
+                <div class="col-12 col-md-4"><label class="form-label small">나이 기준일 방식</label>
+                  <select id="ntcRefMode" class="form-select form-select-sm" onchange="updateAgeHint()"><option value="접수">접수 시작일</option><option value="과정">과정 시작일</option><option value="직접">직접 입력</option></select></div>
+                <div class="col-6 col-md-4"><label class="form-label small">과정 시작일</label><input id="ntcCourseStart" type="date" class="form-control form-control-sm" oninput="updateAgeHint()"></div>
+                <div class="col-6 col-md-4"><label class="form-label small">직접 입력 기준일</label><input id="ntcRefDate" type="date" class="form-control form-control-sm" oninput="updateAgeHint()"></div>
+              </div>
+              <div class="small mb-2" id="ntcAgeHint" style="color:#1b64da"></div>
+              <div class="row g-2 mb-2">
+                <div class="col-4"><label class="form-label small">나이 최소 (세)</label><input id="ntcAgeMin" type="number" min="0" class="form-control form-control-sm" placeholder="예) 60" oninput="updateAgeHint()"></div>
+                <div class="col-4"><label class="form-label small">나이 최대 (세)</label><input id="ntcAgeMax" type="number" min="0" class="form-control form-control-sm" placeholder="예) 120" oninput="updateAgeHint()"></div>
+                <div class="col-4"><label class="form-label small">최대 과목 수</label><input id="ntcMaxCourses" type="number" min="1" class="form-control form-control-sm" placeholder="예) 5"></div>
+              </div>
+              <div class="row g-2 mb-2">
+                <div class="col-12 col-md-7"><label class="form-label small">수강료 면제 항목 (한 줄에 하나, 첫 줄이 기본 선택)</label><textarea id="ntcBenefits" class="form-control form-control-sm" rows="4" placeholder="해당없음&#10;기초생활수급자&#10;차상위계층"></textarea></div>
+                <div class="col-12 col-md-5"><label class="form-label small">정원 초과 시</label>
+                  <select id="ntcWait" class="form-select form-select-sm"><option value="Y">대기 허용 (정원 초과 신청 받음)</option><option value="N">대기 불허 (정원 마감 후 신청 막음)</option></select>
+                </div>
+              </div>
+              <p class="small text-muted mb-2">신청자가 '내 신청 확인'에서 결과를 볼 때 아래에 나오는 내용이에요. 바꾸면 바로 반영돼요.</p>
+              <div class="row g-2">
+                <div class="col-12"><label class="form-label small">접수 방식</label>
+                  <select id="ntcMode" class="form-select form-select-sm"><option value="추첨">추첨 (정원 초과 시 추첨, 어르신 배움터)</option><option value="선착순">선착순 (먼저 신청한 순서, 성인·아동 배움터)</option></select>
+                </div>
+                <div class="col-12 col-md-6"><label class="form-label small">수납기간</label><input id="ntcPeriod" class="form-control form-control-sm" placeholder="예) 2027.3.10(화) ~ 3.12(목) 09:30 ~ 16:30"></div>
+                <div class="col-12 col-md-6"><label class="form-label small">문의</label><input id="ntcContact" class="form-control form-control-sm" placeholder="예) 배움터 담당자 055-636-0303"></div>
+                <div class="col-12"><label class="form-label small">추가 안내 (줄바꿈 가능)</label><textarea id="ntcExtra" class="form-control form-control-sm" rows="3"></textarea></div>
+              </div>
+              <button class="btn btn-outline-primary btn-sm mt-2" onclick="saveNoticeValue()">안내 문구 저장</button>
+            </div>
+            <div class="card p-3 mb-3">
+              <h6 class="mb-2">노인일자리 참여자 (수강 시간 겹침 제외)</h6>
+              <p class="small text-muted mb-2">한 줄에 한 명씩 <code>성명,생년월일,사업,활동시작,활동종료</code> 형식으로 붙여넣으세요. 예) <code>홍길동,500101,노인일자리A,09:00,13:00</code><br>현재 <span id="jobCount">-</span>명 등록됨. 저장하면 명단 전체가 바뀝니다.</p>
+              <textarea id="jobText" class="form-control form-control-sm" rows="5"></textarea>
+              <button class="btn btn-outline-primary btn-sm mt-2" onclick="saveJobListValue()">참여자 명단 저장</button>
+            </div>
+            <div class="card p-3">
+              <h6 class="mb-2">중복 신청 제한</h6>
+              <p class="small text-muted mb-2">한 줄이 <b>제한 묶음 하나</b>입니다. 그 줄 안에서 <b>같이 신청할 수 없는 강좌</b>를 <code>、</code>로 나눠 쓰세요. (쉼표 <code>,</code>도 됩니다)<br>
+                예) <code>컴퓨터 기초、스마트폰 기초</code> 한 줄 → 두 강좌 중 하나만 신청 가능<br>
+                다음 줄에 <code>한자、서예</code>처럼 다른 묶음을 또 쓸 수 있습니다.<br>
+                저장하면 제한 목록 전체가 바뀝니다.</p>
+              <textarea id="restrictText" class="form-control form-control-sm" rows="4"></textarea>
+              <button class="btn btn-outline-primary btn-sm mt-2" onclick="saveRestrictionsValue()">제한 저장</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section data-panel="lSettings" class="d-none">
         <div class="row g-3">
           <div class="col-12 col-lg-6">
@@ -820,7 +954,7 @@
       <!-- 운행 현황 -->
       <section data-panel="sStatus" class="d-none">
         <div class="d-flex justify-content-between align-items-center mb-2">
-          <span class="small text-muted" id="sCheckedAt">불러오는 중…</span>
+          <span><span class="small text-muted" id="sCheckedAt">불러오는 중…</span><div class="small" id="sAlertSetup"></div></span>
           <span class="small text-muted"><i class="bi bi-broadcast me-1"></i>15초마다 자동 새로고침</span>
         </div>
         <div class="card p-3 mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -934,6 +1068,51 @@
       </section>
      </div>
 
+     <!-- ===================== 언론보도 모니터링 (구글 문서「거제시복지관_뉴스모니터링」) ===================== -->
+     <div data-module-view="press" class="d-none">
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <h4 class="mb-0">언론보도 모니터링</h4>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <span class="small text-muted" id="pressFetchedAt"></span>
+          <a class="btn btn-sm btn-outline-secondary" id="pressDocLink" target="_blank" rel="noopener"><i class="bi bi-file-earmark-text me-1"></i>원본 문서</a>
+          <button class="btn btn-sm btn-light border" onclick="loadPress(true)"><i class="bi bi-arrow-clockwise"></i> 새로고침</button>
+        </div>
+      </div>
+      <div class="row g-3 mb-3">
+        <div class="col-12 col-md-4">
+          <div class="card p-3 h-100">
+            <div class="stat-label mb-1">최근 모니터링</div>
+            <div id="pressStatLatest" class="stat-value">-</div>
+            <div id="pressStatLatestDetail" class="small text-muted mt-1"></div>
+          </div>
+        </div>
+        <div class="col-6 col-md-4">
+          <div class="card p-3 h-100">
+            <div class="stat-label mb-1">이번 달 보도</div>
+            <div id="pressStatMonth" class="stat-value">-</div>
+          </div>
+        </div>
+        <div class="col-6 col-md-4">
+          <div class="card p-3 h-100">
+            <div class="stat-label mb-1">기록된 보도 전체</div>
+            <div id="pressStatTotal" class="stat-value">-</div>
+            <div id="pressStatPeriod" class="small text-muted mt-1"></div>
+          </div>
+        </div>
+      </div>
+      <div class="card p-3 mb-3">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <select class="form-select form-select-sm" id="pressMonth" style="width:auto" onchange="renderPress()"><option value="">전체 기간</option></select>
+          <input type="search" class="form-control form-control-sm" id="pressSearch" placeholder="제목, 언론사, 요약 검색" style="max-width:260px" oninput="renderPress()">
+          <span class="small text-muted" id="pressSummary"></span>
+          <button class="btn btn-sm btn-outline-primary ms-auto" onclick="copyPressList()" title="발행일, 언론사, 제목, 링크를 엑셀·한글에 붙여넣을 수 있게 복사"><i class="bi bi-clipboard me-1"></i>목록 복사</button>
+        </div>
+        <textarea id="pressCopyBuf" aria-hidden="true" tabindex="-1" style="position:absolute;left:-9999px;width:1px;height:1px"></textarea>
+      </div>
+      <div class="row g-3" id="pressCards"><div class="col-12"><div class="card p-3 small text-muted">불러오는 중…</div></div></div>
+      <div class="small text-muted mt-3">매일 아침 자동으로 기록되는 구글 문서를 읽어 보여줍니다. 문서 내용은 30분마다 새로 읽고, 바로 보려면 '새로고침'을 눌러 주세요. 기사를 고치거나 지우려면 원본 문서에서 수정하면 됩니다.</div>
+     </div>
+
      <!-- ===================== 사업 관리 ===================== -->
      <div data-module-view="business" class="d-none">
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
@@ -966,6 +1145,8 @@
         <h6 class="fw-bold mb-1">자료 엑셀로 받기</h6>
         <div class="small text-muted mb-3">버튼을 누르면 구글 시트가 만들어지고 링크가 나옵니다. 열어서 파일 > 다운로드 > Microsoft Excel(.xlsx)로 받으세요.</div>
         <div class="d-flex flex-wrap gap-2 mb-3">
+          <button class="btn btn-sm btn-primary" onclick="downloadMeetingFile('docx')"><i class="bi bi-file-earmark-word me-1"></i>월례회 자료 한글(.docx) 받기</button>
+          <button class="btn btn-sm btn-primary" onclick="downloadMeetingFile('xlsx')"><i class="bi bi-file-earmark-excel me-1"></i>월례회 자료 엑셀(.xlsx) 받기</button>
           <button class="btn btn-sm btn-outline-success" onclick="exportSubMeeting()"><i class="bi bi-file-earmark-excel me-1"></i>월례회 자료</button>
           <button class="btn btn-sm btn-outline-success" onclick="exportSubRepair()"><i class="bi bi-file-earmark-excel me-1"></i>시설보수 목록</button>
         </div>
@@ -1112,12 +1293,36 @@
         <div class="col-6 col-md-4"><div class="card p-3 h-100"><div class="stat-label mb-1">재단 특이사항 입력</div><div id="homeBiz" class="stat-value">-</div><div class="small text-muted">이번 달 입력된 사업 수</div></div></div>
         <div class="col-6 col-md-4"><div class="card p-3 h-100"><div class="stat-label mb-1">이번 달 시설 보수</div><div id="homeRepair" class="stat-value">-</div><div class="small text-muted" id="homeRepairSub"></div></div></div>
       </div>
+      <div class="row g-3 mb-3">
+        <div class="col-12 col-md-6"><div class="card p-3 h-100">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h6 class="fw-bold mb-0">오늘 대관일정</h6>
+            <button class="btn btn-sm btn-outline-primary" onclick="showModule('mycal')">대관일정 보기</button>
+          </div>
+          <div id="homeRentals" class="small text-muted text-break">불러오는 중…</div>
+          <div id="homeWeek" class="small mt-3 text-break"></div>
+        </div></div>
+        <div class="col-12 col-md-6"><div class="card p-3 h-100">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h6 class="fw-bold mb-0">최근 언론보도</h6>
+            <button class="btn btn-sm btn-outline-primary" onclick="showModule('press')">언론보도 보기</button>
+          </div>
+          <div id="homePress" class="small text-muted text-break">불러오는 중…</div>
+        </div></div>
+      </div>
       <div class="card p-3 mb-3">
         <div class="d-flex justify-content-between align-items-center mb-2">
-          <h6 class="fw-bold mb-0">셔틀 운행 상태</h6>
-          <button class="btn btn-sm btn-outline-primary" onclick="showModule('shuttle')">운행 현황 보기</button>
+          <h6 class="fw-bold mb-0">만족도 조사 현황</h6>
+          <button class="btn btn-sm btn-outline-primary" onclick="showModule('survey')">만족도 조사</button>
         </div>
-        <div id="homeShuttle" class="small text-muted">불러오는 중…</div>
+        <div id="homeSurvey" class="small text-muted">불러오는 중…</div>
+      </div>
+      <div class="card p-3 mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h6 class="fw-bold mb-0">복지관 앞 시내버스 도착</h6>
+          <span class="small text-muted" id="homeBusAt"></span>
+        </div>
+        <div id="homeBus" class="small text-muted">불러오는 중…</div>
       </div>
       <div class="row g-3 mb-3">
         <div class="col-12 col-md-6"><div class="card p-3 h-100">
@@ -1129,21 +1334,32 @@
         </div></div>
         <div class="col-12 col-md-6"><div class="card p-3 h-100">
           <div class="d-flex justify-content-between align-items-center mb-2">
+            <h6 class="fw-bold mb-0">시설보수 현황</h6>
+            <button class="btn btn-sm btn-outline-primary" onclick="showModule('repair')">시설보수대장</button>
+          </div>
+          <div id="homeRepairCost" class="small text-muted mb-3">불러오는 중…</div>
+          <div id="homeRepairChart"></div>
+        <div id="homeRepairNoAfter" class="small mt-3"></div>
+        </div></div>
+      </div>
+      <div class="row g-3 mb-3">
+        <div class="col-12 col-md-6"><div class="card p-3 h-100">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h6 class="fw-bold mb-0">셔틀 운행 상태</h6>
+            <button class="btn btn-sm btn-outline-primary" onclick="showModule('shuttle')">운행 현황 보기</button>
+          </div>
+          <div id="homeShuttle" class="small text-muted">불러오는 중…</div>
+        </div></div>
+        <div class="col-12 col-md-6"><div class="card p-3 h-100">
+          <div class="d-flex justify-content-between align-items-center mb-2">
             <h6 class="fw-bold mb-0">공유트럭 처리할 일</h6>
             <button class="btn btn-sm btn-outline-primary" onclick="showModule('truck')">트럭 관리</button>
           </div>
           <div id="homeTruck" class="small text-muted">불러오는 중…</div>
         </div></div>
       </div>
-      <div class="card p-3 mb-3">
-        <div class="d-flex justify-content-between align-items-center mb-2">
-          <h6 class="fw-bold mb-0">시설보수 현황</h6>
-          <button class="btn btn-sm btn-outline-primary" onclick="showModule('repair')">시설보수대장</button>
-        </div>
-        <div id="homeRepairCost" class="small text-muted mb-3">불러오는 중…</div>
-        <div id="homeRepairChart"></div>
-      </div>
-      <div class="card p-3 mb-3">
+      <div class="row g-3 mb-3">
+        <div class="col-12 col-md-6"><div class="card p-3 h-100">
         <h6 class="fw-bold mb-3">업무 바로 가기</h6>
         <div class="d-flex flex-wrap gap-2">
           <button class="btn btn-sm btn-primary" onclick="showModule('meeting')"><i class="bi bi-journal-text me-1"></i>월례회 자료</button>
@@ -1153,11 +1369,12 @@
           <button class="btn btn-sm btn-primary" onclick="showModule('staff')"><i class="bi bi-people me-1"></i>직원 목록</button>
           <button class="btn btn-sm btn-primary" onclick="openTicket()"><i class="bi bi-ticket-perforated me-1"></i>발권시스템</button>
         </div>
-      </div>
-      <div class="card p-3">
+        </div></div>
+        <div class="col-12 col-md-6"><div class="card p-3 h-100">
         <h6 class="fw-bold mb-1">외부 시스템 바로 가기</h6>
         <div class="small text-muted mb-3">목록은 '월례회 기록' 파일의 '바로가기' 탭에서 추가하거나 고칩니다. 주소가 비어 있는 항목은 나타나지 않습니다.</div>
         <div id="homeLinks"><span class="text-muted small">불러오는 중…</span></div>
+        </div></div>
       </div>
      </div>
 
@@ -1186,7 +1403,7 @@
           <h6 class="fw-bold mb-1">내 주요결과 · 주요계획</h6>
           <div class="small text-muted mb-3">본인 이름으로 저장됩니다. 내용을 비우고 저장하면 그 항목은 지워집니다.</div>
           <div class="row g-3">
-            <div class="col-md-6"><label class="form-label fw-bold small">주요결과 (전월 활동)</label><textarea class="form-control" id="mResults" rows="8"></textarea></div>
+            <div class="col-md-6"><label class="form-label fw-bold small">주요결과 (전월 활동)</label><textarea class="form-control" id="mResults" rows="8"></textarea><div class="small text-primary mt-1" id="mResultsHint"></div></div>
             <div class="col-md-6"><label class="form-label fw-bold small">주요계획 (이번 달 계획)</label><textarea class="form-control" id="mPlans" rows="8"></textarea></div>
           </div>
           <div class="text-end mt-3"><button class="btn btn-primary btn-sm" onclick="saveMyStaff()"><i class="bi bi-save me-1"></i>저장</button></div>
@@ -1215,10 +1432,10 @@
           </div>
           <div class="mb-3">
             <label class="form-label fw-bold small">사업명 <span class="text-muted fw-normal">(담당 사업 중에서 고르기)</span></label>
-            <select class="form-select" id="mBiz"></select>
+            <select class="form-select" id="mBiz" onchange="fillFoundationForm(this.value)"></select>
           </div>
           <div class="row g-3">
-            <div class="col-md-6"><label class="form-label fw-bold small">전월 특이사항</label><textarea class="form-control" id="mPrev" rows="5"></textarea></div>
+            <div class="col-md-6"><label class="form-label fw-bold small">전월 특이사항</label><textarea class="form-control" id="mPrev" rows="5"></textarea><div class="small text-primary mt-1" id="mPrevHint"></div></div>
             <div class="col-md-6"><label class="form-label fw-bold small">다음월 특이사항</label><textarea class="form-control" id="mNext" rows="5"></textarea></div>
           </div>
           <div class="text-end mt-3"><button class="btn btn-primary btn-sm" onclick="saveMyFoundation()"><i class="bi bi-save me-1"></i>저장</button></div>
@@ -1229,6 +1446,16 @@
             <table class="table table-sm align-middle mb-0">
               <thead><tr><th>사업명</th><th>전월 특이사항</th><th>다음월 특이사항</th><th>작성자</th><th></th></tr></thead>
               <tbody id="foundationRows"><tr class="loading-row"><td colspan="5">불러오는 중…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card p-3 mt-3">
+          <h6 class="fw-bold mb-1">전체 재단 입력 현황 <span class="text-muted small fw-normal">(모든 사업 · 읽기 전용)</span></h6>
+          <div class="small text-muted mb-2">다른 직원이 입력한 내용도 여기서 볼 수 있습니다. 고치려면 담당 사업 목록에서 작업하세요.</div>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+              <thead><tr><th>사업명</th><th>전월 특이사항</th><th>다음월 특이사항</th><th>작성자</th></tr></thead>
+              <tbody id="foundationAllRows"><tr class="loading-row"><td colspan="4">불러오는 중…</td></tr></tbody>
             </table>
           </div>
         </div>
@@ -1300,6 +1527,20 @@
         <li class="nav-item"><button class="nav-link" data-tab="eSetup"><i class="bi bi-link-45deg me-1"></i>화면·주소</button></li>
       </ul>
       <section data-panel="eList" class="d-none">
+        <div class="card p-3 mb-3 border-danger">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <h6 class="fw-bold mb-0 text-danger"><i class="bi bi-exclamation-triangle me-1"></i>긴급 안내</h6>
+            <button class="btn btn-sm btn-outline-secondary" onclick="syncLedAutoNow()"><i class="bi bi-arrow-clockwise me-1"></i>자동 안내 지금 갱신</button>
+          </div>
+          <div class="row g-2 align-items-end">
+            <div class="col-12 col-md-7"><textarea class="form-control" id="ledUrgText" rows="2" placeholder="예: 오늘 정전으로 엘리베이터를 이용할 수 없습니다"></textarea></div>
+            <div class="col-6 col-md-2"><label class="form-label small fw-bold" for="ledUrgMin">표시 시간(분)</label><input type="number" class="form-control" id="ledUrgMin" min="1" max="1440" value="10"></div>
+            <div class="col-6 col-md-3"><button class="btn btn-danger w-100" onclick="saveUrgentValue()">긴급 안내 띄우기</button></div>
+          </div>
+          <div class="small mt-2" id="ledUrgTargets"></div>
+          <div class="small text-muted mt-1">긴급 안내는 순서 0으로 등록되어 다른 콘텐츠보다 앞에 돌아오고, 지정한 시간이 지나면 자동으로 사라집니다.<br>
+            자동 안내: 오늘 방문 기관(기관방문 목록의 사용 Y)과 접수 마감 7일 전부터의 D-day가 1시간마다 자동으로 등록됩니다.</div>
+        </div>
         <div class="row g-3 mb-3" id="ledPreviews"></div>
         <div class="card p-3">
           <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
@@ -1449,6 +1690,24 @@
      </div>
     </main>
 
+  <!-- 배움터 접수 링크·QR -->
+  <div class="modal fade" id="learnQrModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header"><h6 class="modal-title fw-bold">접수 링크 · QR 코드</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body text-center">
+          <div id="learnQrBox" class="d-inline-block border rounded p-2 bg-white"></div>
+          <div class="small text-muted mt-2">QR을 찍으면 이 학기의 접수 화면이 열려요. 현장 안내문에 붙여 쓰세요.</div>
+          <div class="input-group input-group-sm mt-3">
+            <input id="learnQrUrl" class="form-control" readonly>
+            <button class="btn btn-outline-secondary" onclick="copyLearnUrl()"><i class="bi bi-clipboard me-1"></i>복사</button>
+          </div>
+        </div>
+        <div class="modal-footer"><button class="btn btn-primary" onclick="downloadLearnQr()"><i class="bi bi-download me-1"></i>QR 이미지 받기 (PNG)</button></div>
+      </div>
+    </div>
+  </div>
+
   <!-- 시설보수 세부 내용 -->
   <div class="modal fade" id="repairModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
@@ -1488,6 +1747,10 @@
                 <label class="form-label small fw-bold">표시할 화면</label>
                 <div id="ledTargets" class="d-flex flex-wrap gap-3"></div>
               </div>
+              <div class="mb-2">
+                <label class="form-label small fw-bold">로고 <span class="text-muted fw-normal">(최대 2개 · 미리보기에서 끌어서 위치를 정합니다)</span></label>
+                <div id="ledLogos"></div>
+              </div>
               <div id="ledImageFields">
                 <div class="mb-2">
                   <label class="form-label small fw-bold" for="ledFile">이미지</label>
@@ -1512,7 +1775,14 @@
                   <div class="col-4"><label class="form-label small fw-bold" for="ledColor">글자색</label><input type="color" class="form-control form-control-color w-100" id="ledColor" value="#ffffff" oninput="ledFormChanged()"></div>
                   <div class="col-4"><label class="form-label small fw-bold" for="ledBg">배경색</label><input type="color" class="form-control form-control-color w-100" id="ledBg" value="#000000" oninput="ledFormChanged()"></div>
                   <div class="col-4"><label class="form-label small fw-bold" for="ledEffect">효과</label>
-                    <select class="form-select" id="ledEffect" onchange="ledFormChanged()"><option value="고정">고정</option><option value="흐름">흐르는 자막</option></select></div>
+                    <select class="form-select" id="ledEffect" onchange="ledFormChanged()"><option value="고정">고정</option><option value="흐름">흐르는 자막</option><option value="깜빡임">깜빡임</option><option value="확대·축소">확대·축소</option><option value="글자 타자">글자 타자 (한 글자씩)</option><option value="무지개">무지개 색 변화</option></select></div>
+                </div>
+                <div class="row g-2 mb-2">
+                  <div class="col-6"><label class="form-label small fw-bold" for="ledGrad">배경 그라데이션</label>
+                    <select class="form-select" id="ledGrad" onchange="ledFormChanged()"><option value="없음">없음 (배경색 한 가지)</option><option value="가로">가로 방향</option><option value="세로">세로 방향</option><option value="대각선">대각선 방향</option></select></div>
+                  <div class="col-3"><label class="form-label small fw-bold" for="ledGrad2">끝 색</label><input type="color" class="form-control form-control-color w-100" id="ledGrad2" value="#1e3a8a" oninput="ledFormChanged()"></div>
+                  <div class="col-3 d-flex align-items-end"><div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="ledBand" onchange="ledFormChanged()"><label class="form-check-label small" for="ledBand">문구 뒤 띠</label></div></div>
+                  <div class="col-12 small text-muted">그라데이션은 '배경색'에서 '끝 색'으로 바뀝니다. 띠는 문구 뒤에 '끝 색'의 흐린 띠를 깝니다.</div>
                 </div>
                 <div class="mb-2">
                   <label class="form-label small fw-bold" for="ledSize">글자 크기 <span class="text-muted fw-normal">(화면 높이의 <span id="ledSizeLabel">60</span>%)</span></label>
@@ -1558,10 +1828,12 @@
     <button class="stage-close" onclick="closeStage()" title="닫기"><i class="bi bi-x-lg"></i></button>
     <div class="stage-title" id="stageTitle"></div>
     <div class="stage-info" id="stageInfo"></div>
+    <div class="stage-roll d-none" id="stageRoll"></div>
     <div class="stage-section">합격</div>
     <div class="stage-grid" id="stagePass"></div>
     <div class="stage-section wait">대기</div>
     <div class="stage-grid" id="stageWait"></div>
+    <button class="stage-next" id="stageNextBtn" onclick="revealNextStage()" disabled>추첨 중…</button>
   </div>
   </div>
 
@@ -1656,12 +1928,28 @@
               <div class="col-sm-6">
                 <div class="fw-bold mb-1">배경 무늬</div>
                 <select id="qBgPattern" class="form-select form-select-sm" onchange="designChanged()">
-                  <option value="plain">무늬 없음</option><option value="dots">점무늬</option><option value="grid">모눈</option><option value="stripes">사선 줄무늬</option><option value="image">배경 사진</option>
+                  <option value="plain">무늬 없음</option><option value="dots">점무늬</option><option value="grid">모눈</option><option value="stripes">사선 줄무늬</option><option value="image">배경 사진 (파일 올리기)</option><option value="url">배경 주소 (링크)</option>
+                  <optgroup label="꾸밈 배경">
+                    <option value="preset:sunset">노을</option><option value="preset:mint">민트</option><option value="preset:sky">하늘</option><option value="preset:forest">숲</option>
+                    <option value="preset:spring">봄꽃</option><option value="preset:ocean">바다</option><option value="preset:autumn">가을</option><option value="preset:winter">겨울</option>
+                    <option value="preset:night">밤하늘</option><option value="preset:party">축제 색감</option><option value="preset:gold">골드</option><option value="preset:pastel">파스텔</option>
+                    <option value="preset:thanks">감사</option><option value="preset:paper">종이</option>
+                  </optgroup>
                 </select>
                 <div class="d-flex align-items-center gap-2 mt-1" id="qBgImageRow">
                   <input type="file" class="form-control form-control-sm" accept="image/*" onchange="pickDesignImage(this, 'background')">
                   <img id="qBgThumb" alt="" class="rounded border d-none" style="height:40px;width:40px;object-fit:cover">
                 </div>
+                <div class="mt-1 d-none" id="qBgUrlRow">
+                  <input type="url" id="qBgUrl" class="form-control form-control-sm" placeholder="https://... 이미지 주소" onchange="designChanged()">
+                  <div class="form-text">https 주소의 그림만 됩니다. 그림을 보내 주는 사이트가 외부 접속을 막으면 보이지 않을 수 있습니다.</div>
+                </div>
+                <div class="fw-bold mt-2 mb-1">글씨체</div>
+                <select id="qFont" class="form-select form-select-sm" onchange="designChanged()">
+                  <option value="default">기본 (블랙한산 · 주아)</option><option value="do-hyeon">도현체</option><option value="gowun-dodum">고운돋움</option>
+                  <option value="gowun-batang">고운바탕 (명조)</option><option value="song-myung">송명체 (명조)</option><option value="yeon-sung">연성체</option>
+                  <option value="nanum-pen">나눔펜 (손글씨)</option><option value="gamja">감자꽃 (손글씨)</option><option value="single-day">싱글데이</option>
+                </select>
               </div>
               <div class="col-sm-6">
                 <div class="fw-bold mb-1">칸 너비 (왼쪽 : 오른쪽)</div>
@@ -1775,6 +2063,7 @@
   <div id="busy"><div class="box"><span class="spinner-border spinner-border-sm me-2"></span>저장 중…</div></div>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
   <!-- 카카오지도 (승객 화면과 같은 앱 키). 도메인 등록이 필요합니다: 카카오 개발자 콘솔 > 앱 > 플랫폼 > Web -->
   <script>
     // ---------- 공통 ----------
@@ -1851,6 +2140,7 @@
       lLottery: loadLotteryCourses,
       lWinners: loadWinners,
       lSettings: loadLearnSettings,
+      lTerms: loadLearnTermsTab,
       sStatus: () => { loadShuttleStatus(); loadShuttleSignageSwitch(); },
       sAdmin: reloadShuttleAdmin,
       xStaff: loadStaff,
@@ -1865,7 +2155,25 @@
       qList: loadSurveys, qSetup: loadSurveys
     };
     // 열 때마다 새로 읽는 탭
-    const ALWAYS_RELOAD = ['meetingNotice', 'status', 'log', 'rStatus', 'tStatus', 'lStatus', 'lLottery', 'lWinners', 'sStatus', 'xStaff', 'mStaff', 'mFoundation', 'vRepair', 'eList', 'eSetup', 'hStatus', 'hSetup', 'acStatus', 'cafeSettings', 'cafeFiles', 'qList', 'qSetup'];
+    const ALWAYS_RELOAD = ['meetingNotice', 'status', 'log', 'rStatus', 'tStatus', 'lStatus', 'lTerms', 'lLottery', 'lWinners', 'sStatus', 'xStaff', 'mStaff', 'mFoundation', 'vRepair', 'eList', 'eSetup', 'hStatus', 'hSetup', 'acStatus', 'cafeSettings', 'cafeFiles', 'qList', 'qSetup'];
+    // 화면마다 '지금 새로고침': 지금 보고 있는 탭의 데이터만 다시 읽음 (대시보드 전체 새로고침 아님)
+    function refreshCurrentTab() {
+      const active = document.querySelector('[data-module-view]:not(.d-none) .nav-tabs .nav-link.active');
+      const tab = active && active.dataset.tab;
+      const fn = tab && TAB_LOADERS[tab];
+      if (!fn) return toast('이 화면은 새로고침할 항목이 없어요.', 'warning');
+      fn();
+      toast('새로고침했습니다.');
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+      document.querySelectorAll('[data-module-view] ul.nav-tabs').forEach(ul => {
+        const bar = document.createElement('div');
+        bar.className = 'text-end mb-2';
+        bar.innerHTML = '<button class="btn btn-sm btn-light border" onclick="refreshCurrentTab()"><i class="bi bi-arrow-clockwise"></i> 지금 새로고침</button>';
+        ul.parentNode.insertBefore(bar, ul);
+      });
+    });
+
     const MODULE_TABS = { lobby: 'status', rooms: 'rStatus', truck: 'tStatus', learn: 'lStatus', shuttle: 'sStatus', staff: 'xStaff', meeting: 'mStaff', repair: 'vRepair', led: 'eList', hvac: 'hStatus', aircon: 'acStatus', cafe: 'cafeSettings', survey: 'qList' };
 
     function moduleOfTab(tab) {
@@ -1920,6 +2228,7 @@
       if (module === 'home') loadHome();
       if (module === 'submit') loadSubmit();
       if (module === 'business') loadBusiness();
+      if (module === 'press' && !state.press) loadPress(false);
       if (module === 'mycal') loadMyCalendar();
       window.scrollTo(0, 0);
     }
@@ -1972,7 +2281,22 @@
     }
 
     // box 안에 화면 하나를 그림. src 를 주면 그 이미지를 씀(저장 전 미리보기). 표시 시간(ms)을 돌려줌
+    // 배경: 배경색 한 가지 또는 배경색 → 끝 색 그라데이션
+    function ledBgCss(it) {
+      const base = it.bg || '#000000';
+      if (it.type !== '문구' || !it.grad || it.grad === '없음' || !it.grad2) return base;
+      const dir = { '가로': 'to right', '세로': 'to bottom', '대각선': 'to bottom right' }[it.grad] || 'to right';
+      return 'linear-gradient(' + dir + ', ' + base + ', ' + it.grad2 + ')';
+    }
+
+    // 화면 한 칸에 그린 뒤 로고를 겹침. 미리보기(ledEdit_)에서는 끌어서 옮길 수 있음
     function ledRender(box, it, s, animate, src) {
+      const ms = ledRenderBase(box, it, s, animate, src);
+      addLedLogos(box.querySelector('.led-inner'), it, s, !!box.id && box.id.indexOf('ledEdit_') === 0);
+      return ms;
+    }
+
+    function ledRenderBase(box, it, s, animate, src) {
       box.classList.remove('small', 'text-muted');
       box.classList.add('led-box');
       box.dataset.w = s.w;
@@ -1996,7 +2320,13 @@
         }
         return ms;
       }
-      inner.style.background = it.bg || '#000';
+      inner.style.background = ledBgCss(it);
+      if (it.band && it.type === '문구') {
+        // 문구 뒤의 띠: 위아래가 흐려지는 '끝 색' 줄무늬
+        const band = document.createElement('div');
+        band.style.cssText = 'position:absolute;left:0;right:0;top:20%;height:60%;background:linear-gradient(to bottom, transparent, ' + (it.grad2 || '#1e3a8a') + ' 50%, transparent)';
+        inner.appendChild(band);
+      }
       const fontPx = Math.max(8, Math.round(s.h * (Number(it.size) || 60) / 100));
       if (it.effect === '흐름') {
         const runEl = document.createElement('div');
@@ -2037,7 +2367,35 @@
         document.getElementById('ledSheetId').value = data.sheetId;
         renderLedRows();
         renderLedScreens();
+        renderUrgentTargets();
         startLedPreviews();
+      }).catch(fail);
+    }
+
+    // 긴급 안내를 띄울 화면 선택 칸 (기본은 전체 선택)
+    function renderUrgentTargets() {
+      document.getElementById('ledUrgTargets').innerHTML = '<span class="text-muted me-2">띄울 화면:</span>' + state.led.screens.map(s =>
+        '<div class="form-check form-check-inline"><input class="form-check-input ledUrgT" type="checkbox" value="' + esc(s.code) + '" checked><label class="form-check-label">' + esc(s.name) + '</label></div>').join('');
+    }
+
+    function saveUrgentValue() {
+      const text = document.getElementById('ledUrgText').value.trim();
+      const minutes = Number(document.getElementById('ledUrgMin').value);
+      const targets = Array.from(document.querySelectorAll('.ledUrgT')).filter(x => x.checked).map(x => x.value);
+      if (!text) return toast('긴급 안내 문구를 입력해 주세요.', 'danger');
+      if (!targets.length) return toast('띄울 화면을 하나 이상 골라 주세요.', 'danger');
+      if (!confirm('"' + text.slice(0, 30) + '"을(를) ' + minutes + '분 동안 긴급 안내로 띄울까요?')) return;
+      save('saveLedUrgent', { text: text, minutes: minutes, targets: targets }).then(() => {
+        toast('긴급 안내를 등록했습니다. 전광판에는 30초 안에 나와요.');
+        document.getElementById('ledUrgText').value = '';
+        loadLed();
+      }).catch(fail);
+    }
+
+    function syncLedAutoNow() {
+      save('syncLedAuto').then(() => {
+        toast('자동 안내를 갱신했습니다.');
+        loadLed();
       }).catch(fail);
     }
 
@@ -2203,6 +2561,12 @@
       document.getElementById('ledEnd').value = toLocalInput(it ? it.end : '');
       document.getElementById('ledSeconds').value = it ? it.seconds : 10;
       document.getElementById('ledEnabled').checked = it ? it.enabled : true;
+      state.ledLogos = initLedLogos(it);
+      renderLedLogoInputs();
+      const textItem = it && it.type === '문구';
+      document.getElementById('ledGrad').value = textItem && it.grad ? it.grad : '없음';
+      document.getElementById('ledGrad2').value = textItem && it.grad2 ? it.grad2 : '#1e3a8a';
+      document.getElementById('ledBand').checked = !!(textItem && it.band);
       ledTypeChanged();
       bootstrap.Modal.getOrCreateInstance(document.getElementById('ledModal')).show();
     }
@@ -2328,6 +2692,137 @@
     // 창이 다 열린 뒤에 다시 그려야 글자 길이를 재서 크기를 맞출 수 있음
     document.getElementById('ledModal').addEventListener('shown.bs.modal', ledFormChanged);
 
+    // ---------- 로고 (항목마다 최대 2개) ----------
+    function emptyLedLogo(x, y, role) {
+      return { file: '', name: '', x: x, y: y, size: 25, role: role, opacity: 100, newFile: null, newData: null, newMime: '', preview: '' };
+    }
+
+    function initLedLogos(it) {
+      return [0, 1].map(i => {
+        const l = it && it.logos && it.logos[i];
+        if (!l) return emptyLedLogo(2 + i * 60, 5, '위');
+        return { file: l.file, name: '기존 로고 ' + (i + 1), x: l.x, y: l.y, size: l.size, role: l.role, opacity: l.opacity, newFile: null, newData: null, newMime: '', preview: '' };
+      });
+    }
+
+    function renderLedLogoInputs() {
+      const box = document.getElementById('ledLogos');
+      if (!box || !state.ledLogos) return;
+      box.innerHTML = state.ledLogos.map((l, i) => {
+        const has = !!(l.file || l.newFile);
+        const label = l.newFile ? l.newFile.name : (l.file ? (l.name || '기존 로고') : '사용 안 함');
+        return '<div class="border rounded-3 p-2 mb-2">' +
+          '<div class="d-flex flex-wrap gap-2 align-items-center mb-1">' +
+            '<span class="small fw-bold">로고 ' + (i + 1) + '</span>' +
+            '<input type="file" class="form-control form-control-sm" style="max-width:240px" accept="image/png,image/jpeg" onchange="ledLogoFile(' + i + ', this)">' +
+            '<span class="small text-muted">' + esc(label) + '</span>' +
+            (has ? '<button type="button" class="btn btn-sm btn-link text-danger p-0" onclick="ledLogoRemove(' + i + ')">빼기</button>' : '') +
+          '</div>' +
+          (has ? '<div class="row g-2 small">' +
+            '<div class="col-6 col-md-3"><label class="form-label mb-0">가로 위치(%)</label><input type="number" class="form-control form-control-sm" min="0" max="100" value="' + l.x + '" oninput="ledLogoSet(' + i + ', \'x\', this.value)"></div>' +
+            '<div class="col-6 col-md-3"><label class="form-label mb-0">세로 위치(%)</label><input type="number" class="form-control form-control-sm" min="0" max="100" value="' + l.y + '" oninput="ledLogoSet(' + i + ', \'y\', this.value)"></div>' +
+            '<div class="col-6 col-md-3"><label class="form-label mb-0">크기(화면 높이 %)</label><input type="number" class="form-control form-control-sm" min="5" max="100" value="' + l.size + '" oninput="ledLogoSet(' + i + ', \'size\', this.value)"></div>' +
+            '<div class="col-6 col-md-3"><label class="form-label mb-0">역할</label><select class="form-select form-select-sm" onchange="ledLogoSet(' + i + ', \'role\', this.value)">' +
+              '<option value="위"' + (l.role !== '배경' ? ' selected' : '') + '>위에 겹치기</option>' +
+              '<option value="배경"' + (l.role === '배경' ? ' selected' : '') + '>배경(문구 뒤)</option></select></div>' +
+            '<div class="col-12"><label class="form-label mb-0">투명도 <span id="ledOpa' + i + '">' + l.opacity + '</span>%</label>' +
+              '<input type="range" class="form-range" min="0" max="100" step="5" value="' + l.opacity + '" oninput="ledLogoSet(' + i + ', \'opacity\', this.value)"></div>' +
+          '</div>' : '') +
+        '</div>';
+      }).join('');
+    }
+
+    function ledLogoSet(i, field, value) {
+      const l = state.ledLogos[i];
+      if (!l) return;
+      if (field === 'role') l.role = value === '배경' ? '배경' : '위';
+      else l[field] = Math.max(field === 'size' ? 5 : 0, Math.min(100, Math.round(Number(value) || 0)));
+      if (field === 'opacity') { const lab = document.getElementById('ledOpa' + i); if (lab) lab.textContent = l.opacity; }
+      ledFormChanged();
+    }
+
+    function ledLogoFile(i, input) {
+      const l = state.ledLogos[i];
+      const file = input.files && input.files[0];
+      if (!file) { l.newFile = null; l.newData = null; renderLedLogoInputs(); ledFormChanged(); return; }
+      l.newFile = file;
+      l.newData = null;
+      l.preview = URL.createObjectURL(file);
+      fileBase64(file).then(d => {
+        l.newData = d;
+        l.newMime = file.type || 'image/png';
+        renderLedLogoInputs();
+        ledFormChanged();
+      }).catch(fail);
+      renderLedLogoInputs();
+      ledFormChanged();
+    }
+
+    function ledLogoRemove(i) {
+      const l = state.ledLogos[i];
+      l.file = ''; l.newFile = null; l.newData = null; l.preview = '';
+      renderLedLogoInputs();
+      ledFormChanged();
+    }
+
+    // 저장할 로고 목록 (새로 고른 파일은 저장할 때 올린 뒤 번호가 붙음)
+    function ledLogoItems() {
+      return (state.ledLogos || []).map((l, i) => Object.assign({ slot: i }, l)).filter(l => l.file || l.newFile).map(l => ({
+        slot: l.slot, file: l.file || '', x: l.x, y: l.y, size: l.size, role: l.role, opacity: l.opacity, preview: l.newFile ? l.preview : ''
+      }));
+    }
+
+    // 로고 그리기. role 이 '배경'이면 문구 뒤에, '위'이면 맨 위에 올림
+    function addLedLogos(inner, it, s, editable) {
+      if (!inner || !it || !it.logos || !it.logos.length) return;
+      it.logos.forEach(l => {
+        const img = document.createElement('img');
+        img.className = 'led-logo';
+        img.alt = '';
+        img.draggable = false;
+        img.style.position = 'absolute';
+        img.style.left = l.x + '%';
+        img.style.top = l.y + '%';
+        img.style.height = (s.h * (Number(l.size) || 20) / 100) + 'px';
+        img.style.width = 'auto';
+        img.style.opacity = (Number(l.opacity) || 0) / 100;
+        if (editable) {
+          img.style.cursor = 'move';
+          img.style.touchAction = 'none';
+          img.addEventListener('pointerdown', e => startLogoDrag(e, img, inner, l.slot));
+        }
+        if (l.preview) img.src = l.preview;
+        else if (l.file) loadLedImage(l.file).then(d => { img.src = d; }).catch(() => {});
+        if (l.role === '배경') inner.insertBefore(img, inner.firstChild);
+        else inner.appendChild(img);
+      });
+    }
+
+    let logoDrag = null;
+    function startLogoDrag(e, img, inner, slot) {
+      e.preventDefault();
+      logoDrag = { img: img, inner: inner, slot: slot, rect: inner.getBoundingClientRect(), sx: e.clientX, sy: e.clientY,
+        ox: parseFloat(img.style.left) || 0, oy: parseFloat(img.style.top) || 0, x: undefined, y: undefined };
+    }
+    document.addEventListener('pointermove', e => {
+      if (!logoDrag) return;
+      const d = logoDrag;
+      d.x = Math.min(100, Math.max(0, d.ox + (e.clientX - d.sx) / d.rect.width * 100));
+      d.y = Math.min(100, Math.max(0, d.oy + (e.clientY - d.sy) / d.rect.height * 100));
+      d.img.style.left = d.x + '%';
+      d.img.style.top = d.y + '%';
+    });
+    document.addEventListener('pointerup', () => {
+      if (!logoDrag) return;
+      const d = logoDrag;
+      logoDrag = null;
+      if (d.x === undefined) return;   // 끌지 않고 누르기만 함
+      const l = state.ledLogos[d.slot];
+      if (l) { l.x = Math.round(d.x); l.y = Math.round(d.y); }
+      renderLedLogoInputs();
+      ledFormChanged();
+    });
+
     function ledFormItem() {
       return {
         type: ledType(),
@@ -2342,7 +2837,11 @@
         start: fromLocalInput(document.getElementById('ledStart').value),
         end: fromLocalInput(document.getElementById('ledEnd').value),
         seconds: Number(document.getElementById('ledSeconds').value),
-        enabled: document.getElementById('ledEnabled').checked
+        enabled: document.getElementById('ledEnabled').checked,
+        logos: ledLogoItems(),
+        grad: document.getElementById('ledGrad').value,
+        grad2: document.getElementById('ledGrad2').value,
+        band: document.getElementById('ledBand').checked
       };
     }
 
@@ -2424,6 +2923,16 @@
           Object.keys(files).forEach(code => { if (data.targets.indexOf(code) === -1) delete files[code]; });
           Object.assign(data, { original: original, originalSize: originalSize, files: files });
         }
+        // 새로 고른 로고 파일을 먼저 올려서 번호를 받음
+        for (const l of state.ledLogos) {
+          if (l.newFile && l.newData) {
+            setBusyText('로고 올리는 중…');
+            l.file = await run('uploadLedImage', l.newFile.name, l.newMime || 'image/png', l.newData);
+            l.newFile = null;
+            l.newData = null;
+          }
+        }
+        data.logos = ledLogoItems();
         setBusyText('저장 중…');
         await run('saveLedItem', data);
         toast(old ? '수정했습니다. 전광판에는 20~30초 안에 반영됩니다.' : '등록했습니다. 전광판에는 20~30초 안에 반영됩니다.');
@@ -2755,6 +3264,26 @@
       }).catch(fail);
     }
 
+    // 회의월을 골라 한글(.docx) 또는 엑셀(.xlsx) 파일을 바로 받음
+    function downloadMeetingFile(format) {
+      const el = document.getElementById('subResult');
+      el.textContent = '파일을 만드는 중입니다…';
+      save('meetingDocumentFile', subMonth(), format).then(file => {
+        const bin = atob(file.data);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const url = URL.createObjectURL(new Blob([bytes], { type: file.mime }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = file.name;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        el.textContent = file.name + ' 파일을 받았습니다.';
+      }).catch(err => { el.textContent = ''; fail(err); });
+    }
+
     function exportSubMeeting() {
       const el = document.getElementById('subResult');
       el.textContent = '월례회 자료 시트를 만드는 중입니다…';
@@ -2777,7 +3306,116 @@
       return '<div class="col-4"><div class="small text-muted">' + label + '</div><div class="fw-bold fs-5 ' + (cls || '') + '">' + value + '</div></div>';
     }
 
+    // ---------- 홈: 오늘 대관일정 (지금 진행 중인 일정 강조, 지나간 일정은 흐리게, 다음 일정 표시) ----------
+    let homeRentalsData = null;
+    function todayKeyLocal_() {
+      const d = new Date();
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    function renderHomeRentals() {
+      const el = document.getElementById('homeRentals');
+      if (!el || !homeRentalsData) return;
+      const list = homeRentalsData.list;
+      if (!list.length) { el.textContent = '오늘 대관 일정이 없습니다.'; return; }
+      const now = Date.now();
+      const isNow = r => r.allDay || (r.startMs <= now && now < r.endMs);
+      const nextIdx = list.findIndex(r => !isNow(r) && r.startMs > now);
+      const current = list.filter(isNow);
+      const head = current.length
+        ? '<div class="mb-2"><span class="badge text-bg-success me-1">지금 대관 중</span>' + current.map(r => esc(r.title)).join(', ') + '</div>'
+        : '<div class="mb-2 text-muted">지금 진행 중인 대관은 없습니다.</div>';
+      el.innerHTML = head + '<ul class="mb-0 ps-3">' + list.map((r, i) => {
+        const cur = isNow(r);
+        const past = !cur && r.endMs <= now;
+        const cls = cur ? 'fw-bold' : past ? 'text-muted' : '';
+        const tag = cur ? ' <span class="badge text-bg-success">진행 중</span>' : i === nextIdx ? ' <span class="badge text-bg-primary">다음</span>' : '';
+        return '<li class="mb-1 ' + cls + '"><b>' + (r.allDay ? '종일' : esc(r.start) + ' ~ ' + esc(r.end)) + '</b> ' + esc(r.title) + tag + '</li>';
+      }).join('') + '</ul>';
+    }
+    // 1분마다 다시 그림. 날짜가 바뀌면 홈 화면을 새로 불러옴
+    setInterval(() => {
+      if (!homeRentalsData) return;
+      if (homeRentalsData.day !== todayKeyLocal_()) {
+        if (!document.querySelector('[data-module-view="home"]').classList.contains('d-none')) loadHome();
+        return;
+      }
+      renderHomeRentals();
+    }, 60 * 1000);
+
+    // ---------- 상단 날짜(양력·음력) · 날씨 ----------
+    // 음력은 브라우저의 중국 음력 달력으로 계산 (별도 키 없음)
+    function headDateText_() {
+      const now = new Date();
+      const solar = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short', timeZone: 'Asia/Seoul' }).format(now);
+      const parts = new Intl.DateTimeFormat('ko-KR-u-ca-chinese', { month: 'numeric', day: 'numeric', timeZone: 'Asia/Seoul' }).formatToParts(now);
+      const m = parts.find(p => p.type === 'month').value;
+      const d = parts.find(p => p.type === 'day').value;
+      const leap = m.indexOf('bis') !== -1;
+      return solar + ' · 음력 ' + (leap ? '윤' : '') + parseInt(m, 10) + '월 ' + d + '일';
+    }
+
+    function wxText_(code) {
+      if (code === 0 || code === 1) return '맑음';
+      if (code === 2) return '구름 조금';
+      if (code === 3) return '흐림';
+      if (code === 45 || code === 48) return '안개';
+      if (code >= 51 && code <= 67) return '비';
+      if (code >= 71 && code <= 77) return '눈';
+      if (code >= 80 && code <= 82) return '소나기';
+      if (code >= 95) return '뇌우';
+      return '';
+    }
+
+    // 거제시 기준 현재 날씨 (Open-Meteo, 키 없이 사용)
+    function loadHeadWeather() {
+      const el = document.getElementById('headWeather');
+      fetch('https://api.open-meteo.com/v1/forecast?latitude=34.88&longitude=128.62&current=temperature_2m,weather_code&timezone=Asia%2FSeoul')
+        .then(r => r.json())
+        .then(j => {
+          const c = j.current || {};
+          el.textContent = '거제 ' + wxText_(c.weather_code) + ' ' + Math.round(c.temperature_2m) + '°C';
+        })
+        .catch(() => { el.textContent = ''; });
+    }
+
+    function refreshHeadInfo() {
+      document.getElementById('headDate').textContent = headDateText_();
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      refreshHeadInfo();
+      loadHeadWeather();
+      setInterval(refreshHeadInfo, 60 * 1000);
+      setInterval(loadHeadWeather, 10 * 60 * 1000);
+    });
+
+    // 복지관 앞 시내버스 도착 카드 (1분마다 갱신, 홈 화면을 보고 있을 때만)
+    const BUS_ROUTE_NAME = { '1302': '130', '1310': '131' };
+    function loadHomeBus() {
+      const el = document.getElementById('homeBus');
+      if (!el) return;
+      run('getBusArrivals').then(b => {
+        if (!b.ready) { el.textContent = b.message; return; }
+        document.getElementById('homeBusAt').textContent = b.checkedAt ? b.checkedAt + ' 기준' : '';
+        if (b.stale) {
+          el.innerHTML = '<span class="text-danger">도착 정보가 최신이 아닙니다.</span> 운행 시간(06~21시) 중인지, 기록이 계속 쌓이는지 확인해 주세요.';
+          return;
+        }
+        if (!b.rows.length) { el.innerHTML = '지금 복지관 쪽으로 오는 시내버스가 없습니다.'; return; }
+        el.innerHTML = '<div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr>' +
+          '<th>도착 정류소</th><th>노선</th><th>차량</th><th>지금 위치</th><th class="text-end">남은 정거장</th><th>예상</th></tr></thead><tbody>' +
+          b.rows.map(r => '<tr><td class="text-nowrap">' + esc(r.target) + '</td><td>' + esc(BUS_ROUTE_NAME[r.code] || r.code) + '번</td><td>' + esc(r.bus) +
+            '</td><td class="small">' + esc(r.stop) + '</td><td class="text-end">' + r.left + '</td><td class="fw-bold text-nowrap">' + esc(r.status) + '</td></tr>').join('') +
+          '</tbody></table></div>';
+      }).catch(err => { el.textContent = '시내버스 도착 정보를 불러오지 못했습니다: ' + ((err && err.message) || err); });
+    }
+    setInterval(() => {
+      const home = document.querySelector('[data-module-view="home"]');
+      if (home && !home.classList.contains('d-none')) loadHomeBus();
+    }, 60 * 1000);
+
     function loadHome() {
+      loadHomeBus();
       run('getHomeAircon').then(a => {
         document.getElementById('homeAircon').innerHTML =
           '<div class="row g-2">' +
@@ -2841,6 +3479,72 @@
         document.getElementById('homeShuttle').textContent = '셔틀 상태를 불러오지 못했습니다: ' + ((err && err.message) || err);
       });
 
+      run('getRepairNoAfter').then(list => {
+        const el = document.getElementById('homeRepairNoAfter');
+        if (!list.length) { el.innerHTML = ''; return; }
+        el.innerHTML = '<div class="fw-bold text-danger mb-1">조치 후 사진이 없는 기록 ' + list.length + '건</div><ul class="mb-0 ps-3">' +
+          list.slice(0, 5).map(r => '<li class="mb-1">' + esc(r.date) + ' · ' + esc(r.place) + ' · ' + esc(r.content) + '</li>').join('') +
+          '</ul>' + (list.length > 5 ? '<div class="text-muted mt-1">외 ' + (list.length - 5) + '건은 시설보수대장에서 확인하세요.</div>' : '');
+      }).catch(() => {});
+
+      run('getSurveyData').then(d => {
+        const active = (d.surveys || []).filter(s => s.status === '진행');
+        document.getElementById('homeSurvey').innerHTML = !active.length
+          ? '진행 중인 만족도 조사가 없습니다.'
+          : '<ul class="mb-0 ps-3">' + active.map(s =>
+              '<li class="mb-1"><b>' + esc(s.name) + '</b> · 좋아요 ' + s.yes + ' · 아니에요 ' + s.no + ' (' + (s.yes + s.no) + '명 응답)</li>').join('') + '</ul>';
+      }).catch(err => {
+        document.getElementById('homeSurvey').textContent = '만족도 조사 현황을 불러오지 못했습니다: ' + ((err && err.message) || err);
+      });
+
+      run('getHomeExtras').then(x => {
+        const rent = document.getElementById('homeRentals');
+        if (x.rentalError) {
+          rent.textContent = '대관일정을 불러오지 못했습니다: ' + x.rentalError;
+        } else {
+          homeRentalsData = { day: x.today, list: x.rentals };
+          renderHomeRentals();
+        }
+        // 이번 주 대관: 날짜별로 묶어서 오늘 아래에 보여 줌
+        const wk = document.getElementById('homeWeek');
+        const weekItems = x.week || [];
+        if (weekItems.length) {
+          const byDay = {};
+          weekItems.forEach(w => { (byDay[w.date] = byDay[w.date] || []).push(w); });
+          wk.innerHTML = '<details><summary class="fw-bold mb-1" style="cursor:pointer">앞으로 7일 대관 · ' + Object.keys(byDay).length + '일 (눌러서 펼치기)</summary>' + Object.keys(byDay).map(day =>
+            '<div class="d-flex gap-3 py-2 border-top">' +
+              '<div class="fw-bold text-nowrap" style="min-width:90px">' + esc(day) + '</div>' +
+              '<ul class="mb-0 flex-fill" style="list-style:none;padding:0">' +
+                byDay[day].map(w =>
+                  '<li class="mb-1"><span class="fw-bold text-nowrap me-2">' + (w.allDay ? '종일' : esc(w.time)) + '</span>' + esc(w.title) + '</li>').join('') +
+              '</ul></div>').join('') + '</details>';
+        } else {
+          wk.innerHTML = '';
+        }
+        const pr = document.getElementById('homePress');
+        if (x.pressError) {
+          pr.textContent = '언론보도를 불러오지 못했습니다: ' + x.pressError;
+        } else if (!x.press) {
+          pr.textContent = '등록된 언론보도가 없습니다.';
+        } else {
+          const p = x.press;
+          const title = p.link
+            ? '<a href="' + esc(p.link) + '" target="_blank" rel="noopener" class="text-decoration-none">' + esc(p.title) + ' <i class="bi bi-box-arrow-up-right small"></i></a>'
+            : esc(p.title);
+          const summary = (p.summary && p.summary.length)
+            ? '<ul class="mt-2 mb-0 ps-3">' + p.summary.map(s => '<li class="mb-1">' + esc(s) + '</li>').join('') + '</ul>'
+            : '';
+          const notes = (p.notes && p.notes.length)
+            ? '<div class="small text-muted mt-2">' + p.notes.map(esc).join('<br>') + '</div>'
+            : '';
+          pr.innerHTML = '<span class="badge text-bg-primary me-2">' + esc(p.source || '언론사 미상') + '</span>' +
+            '<span class="text-muted">' + esc(p.published) + '</span>' +
+            '<div class="fw-bold mt-2">' + title + '</div>' + summary + notes;
+        }
+      }).catch(err => {
+        document.getElementById('homeRentals').textContent = '불러오지 못했습니다: ' + ((err && err.message) || err);
+      });
+
       Promise.all([run('getHomeSummary'), run('getPortalLinks')]).then(([s, links]) => {
         document.getElementById('homeDate').textContent = s.today;
         document.getElementById('homeMonth').textContent = s.month + ' 기준';
@@ -2863,6 +3567,40 @@
         ).join('') : '<span class="text-muted small">표시할 바로가기가 없습니다. 바로가기 탭에 주소를 입력해 주세요.</span>';
       }).catch(fail);
     }
+
+    // ---------- 처리할 일 알림 띠: 셔틀 문제, 나눔트럭 접수·반납, 에어컨 문제를 모아 모든 화면 위에 표시 ----------
+    // 처리할 일이 없으면 띠를 숨김. 5분마다 다시 확인하고, 칩을 누르면 해당 화면으로 이동
+    function refreshActionBanner() {
+      Promise.allSettled([run('getShuttleSummary'), run('getTruckSummary'), run('getHomeAircon'), run('getBandExtras')]).then(([sh, tr, ac, bx]) => {
+        const chips = [];
+        const chip = (cls, text, module) => chips.push(
+          '<button type="button" class="btn btn-sm ' + cls + ' me-2 mb-1" onclick="showModule(\'' + module + '\')">' + esc(text) + '</button>');
+        if (sh.status === 'fulfilled' && sh.value.problems && sh.value.problems.length) {
+          chip('btn-danger', '셔틀 확인 필요 ' + sh.value.problems.length + '건', 'shuttle');
+        }
+        if (tr.status === 'fulfilled' && tr.value.ready) {
+          const c = tr.value.counts;
+          if (c.pending) chip('btn-primary', '나눔트럭 접수 대기 ' + c.pending + '건', 'truck');
+          if (c.returnReview) chip('btn-primary', '나눔트럭 반납 검토 ' + c.returnReview + '건', 'truck');
+          if (c.overdue) chip('btn-danger', '나눔트럭 반납 지연 ' + c.overdue + '건', 'truck');
+          (tr.value.inUse || []).forEach(u => chip('btn-success', '나눔트럭 사용 중 · ' + u.agency + ' (' + u.from + (u.to !== u.from ? ' ~ ' + u.to : '') + ')', 'truck'));
+        }
+        if (ac.status === 'fulfilled') {
+          if (ac.value.failed) chip('btn-warning', '에어컨 예약 실패 ' + ac.value.failed + '건', 'aircon');
+          if (ac.value.offline) chip('btn-warning', '에어컨 연결 안 됨 ' + ac.value.offline + '대', 'aircon');
+        }
+        if (bx.status === 'fulfilled') {
+          bx.value.learnDeadline.forEach(l => chip('btn-danger', l.name + ' 접수 마감 D-' + l.days, 'learn'));
+          if (bx.value.staffUnwritten) chip('btn-warning', '월례회 미작성 ' + bx.value.staffUnwritten + '명', 'meeting');
+        }
+        const el = document.getElementById('actionBanner');
+        el.innerHTML = chips.length
+          ? '<div class="card border-0 shadow-sm p-2 px-3"><div class="small fw-bold text-muted mb-1"><i class="bi bi-bell-fill text-danger me-1"></i>처리할 일</div><div>' + chips.join('') + '</div></div>'
+          : '';
+        el.classList.toggle('d-none', !chips.length);
+      });
+    }
+    setInterval(refreshActionBanner, 5 * 60 * 1000);
 
     // ---------- 꽃다비 카페 사이니지 ----------
     var cafeSlides = [];
@@ -3728,6 +4466,97 @@
       save('deleteNews', n.row, n.link).then(data => { setNews(data); toast('삭제했습니다.'); }).catch(fail);
     }
 
+    // ---------- 언론보도 모니터링 (홍보관리) ----------
+    // state.press = { docUrl, fetchedAt, articles: [{date, title, source, published, publishedKey, link, summary[], dupes[], notes[]}], days: [{date, count, result}] }
+    state.press = null;
+
+    function loadPress(force) {
+      if (force || !state.press) {
+        document.getElementById('pressCards').innerHTML = '<div class="col-12"><div class="card p-3 small text-muted">불러오는 중…</div></div>';
+      }
+      run('getPressMonitor', !!force).then(data => {
+        state.press = data;
+        document.getElementById('pressDocLink').href = data.docUrl;
+        document.getElementById('pressFetchedAt').textContent = data.fetchedAt + ' 기준';
+        renderPressStats();
+        renderPressMonths();
+        renderPress();
+        if (force) toast('문서를 다시 읽었습니다.');
+      }).catch(err => {
+        document.getElementById('pressCards').innerHTML = '<div class="col-12"><div class="card p-3 small text-danger">' + esc((err && err.message) || err) + '</div></div>';
+        fail(err);
+      });
+    }
+
+    function pressMonthOf(a) {
+      return String(a.publishedKey || a.date).slice(0, 7);
+    }
+
+    function renderPressStats() {
+      const p = state.press;
+      const latest = p.days[0];
+      document.getElementById('pressStatLatest').textContent = latest ? latest.date.slice(5).replace('-', '월 ') + '일' : '-';
+      document.getElementById('pressStatLatestDetail').textContent = !latest ? '기록이 없습니다.'
+        : latest.count ? '새 기사 ' + latest.count + '건' : (latest.result || '관련 보도 없음');
+      const thisMonth = todayStr().slice(0, 7);
+      document.getElementById('pressStatMonth').textContent = p.articles.filter(a => pressMonthOf(a) === thisMonth).length + '건';
+      document.getElementById('pressStatTotal').textContent = p.articles.length + '건';
+      document.getElementById('pressStatPeriod').textContent = p.days.length
+        ? p.days[p.days.length - 1].date + ' ~ ' + p.days[0].date + ' (' + p.days.length + '일 모니터링)' : '';
+    }
+
+    function renderPressMonths() {
+      const sel = document.getElementById('pressMonth');
+      const keep = sel.value;
+      const counts = {};
+      state.press.articles.forEach(a => { const m = pressMonthOf(a); counts[m] = (counts[m] || 0) + 1; });
+      sel.innerHTML = '<option value="">전체 기간</option>' + Object.keys(counts).sort().reverse().map(m =>
+        '<option value="' + esc(m) + '">' + esc(m.slice(0, 4) + '년 ' + Number(m.slice(5, 7))) + '월 (' + counts[m] + '건)</option>').join('');
+      if (keep && counts[keep]) sel.value = keep;
+    }
+
+    function filteredPress() {
+      if (!state.press) return [];
+      const month = document.getElementById('pressMonth').value;
+      const q = document.getElementById('pressSearch').value.trim().toLowerCase();
+      return state.press.articles.filter(a =>
+        (!month || pressMonthOf(a) === month) &&
+        (!q || [a.title, a.source, a.summary.join(' ')].join(' ').toLowerCase().indexOf(q) !== -1));
+    }
+
+    function renderPress() {
+      if (!state.press) return;
+      const list = filteredPress();
+      document.getElementById('pressSummary').textContent = list.length + '건';
+      document.getElementById('pressCards').innerHTML = list.length ? list.map(a => {
+        const title = a.link
+          ? '<a href="' + esc(a.link) + '" target="_blank" rel="noopener" class="text-decoration-none">' + esc(a.title) + ' <i class="bi bi-box-arrow-up-right small"></i></a>'
+          : esc(a.title);
+        const summary = a.summary.length
+          ? '<ul class="small mb-2 ps-3">' + a.summary.map(s => '<li class="mb-1">' + esc(s) + '</li>').join('') + '</ul>' : '';
+        const dupes = a.dupes.length
+          ? '<div class="small text-muted border-top pt-2 mt-auto">같은 내용 보도 ' + a.dupes.length + '곳: ' +
+            a.dupes.map(d => '<a href="' + esc(d.url) + '" target="_blank" rel="noopener">' + esc(d.name) + '</a>').join(', ') + '</div>' : '';
+        const notes = a.notes.filter(n => !/^동일 행사 중복 보도/.test(n));
+        const noteHtml = notes.length ? '<div class="small text-muted mt-1">' + notes.map(esc).join('<br>') + '</div>' : '';
+        return '<div class="col-12 col-xl-6"><div class="card p-3 h-100 d-flex flex-column">' +
+          '<div class="d-flex justify-content-between align-items-center gap-2 mb-2"><span class="badge text-bg-primary">' + esc(a.source || '언론사 미상') + '</span>' +
+          '<span class="small text-muted">' + esc(a.published || a.date) + '</span></div>' +
+          '<h6 class="fw-bold mb-2">' + title + '</h6>' + summary + dupes + noteHtml +
+          '</div></div>';
+      }).join('') : '<div class="col-12"><div class="card p-3 small text-muted">조건에 맞는 기사가 없습니다.</div></div>';
+    }
+
+    // 보고서나 엑셀에 붙여넣기 좋게 탭으로 구분해 복사
+    function copyPressList() {
+      const list = filteredPress();
+      if (!list.length) { toast('복사할 기사가 없습니다.', 'warning'); return; }
+      const clean = s => String(s || '').replace(/[\t\n]+/g, ' ');
+      document.getElementById('pressCopyBuf').value = ['발행일시\t언론사\t제목\t링크']
+        .concat(list.map(a => [a.published || a.date, a.source, a.title, a.link].map(clean).join('\t'))).join('\n');
+      copyField('pressCopyBuf');
+    }
+
     // ---------- 변경기록 ----------
     function loadLog() {
       run('getChangeLog').then(list => {
@@ -3771,11 +4600,21 @@
       return el.value;
     }
 
+    // 'yyyy-MM' 의 전월
+    function prevMonthOf(month) {
+      const m = /^(\d{4})-(\d{2})$/.exec(month || '');
+      if (!m) return month;
+      let y = Number(m[1]), mo = Number(m[2]) - 1;
+      if (mo === 0) { mo = 12; y--; }
+      return y + '-' + (mo < 10 ? '0' : '') + mo;
+    }
+
     function loadMeeting() {
       const month = meetMonth();
-      Promise.all([run('getStaffList'), run('getMeetingData', month)]).then(([staff, data]) => {
+      Promise.all([run('getStaffList'), run('getMeetingData', month), run('getMeetingData', prevMonthOf(month))]).then(([staff, data, prev]) => {
         state.staff = staff;
         state.meeting = data;
+        state.meetingPrev = prev;
         renderMyStaff();
         renderStaffStatus();
         renderFoundation();
@@ -3787,8 +4626,13 @@
       document.getElementById('myTeam').textContent = me.team ? TEAM_NAME : (me.dept || '-');
       document.getElementById('myName').textContent = me.name || state.meeting.me;
       const mine = state.meeting.rows.filter(r => r.mine && r.kind === '직원');
-      document.getElementById('mResults').value = (mine.find(r => r.item === '결과') || {}).text || '';
+      // 이번 달에 아직 아무것도 안 썼으면, 전월 주요계획을 주요결과 칸에 미리 채움 (확인 후 저장)
+      const prevMine = ((state.meetingPrev && state.meetingPrev.rows) || []).filter(r => r.mine && r.kind === '직원');
+      const prevPlan = (prevMine.find(r => r.item === '계획') || {}).text || '';
+      const fromPrev = mine.length === 0 && !!prevPlan;
+      document.getElementById('mResults').value = fromPrev ? prevPlan : ((mine.find(r => r.item === '결과') || {}).text || '');
       document.getElementById('mPlans').value = (mine.find(r => r.item === '계획') || {}).text || '';
+      document.getElementById('mResultsHint').textContent = fromPrev ? '전월 주요계획을 가져왔습니다. 내용을 확인하고 고친 뒤 저장하세요.' : '';
     }
 
     function renderStaffStatus() {
@@ -3822,6 +4666,12 @@
         ? myBiz.map(b => '<option value="' + esc(b) + '">' + esc(b) + '</option>').join('')
         : '<option value="">담당 사업을 먼저 추가하세요</option>';
       if (myBiz.indexOf(keep) !== -1) sel.value = keep;
+      // 처음 열었을 때만 전월 내용을 채움 (입력 중인 칸은 덮어쓰지 않음)
+      // 월이 바뀌었을 때 한 번 채움 (같은 달에서는 입력 중인 내용을 덮어쓰지 않음)
+      if (sel.value && state.foundationFilledMonth !== meetMonth()) {
+        state.foundationFilledMonth = meetMonth();
+        fillFoundationForm(sel.value);
+      }
 
       // 내 담당 사업의 입력만 보여줌. 사업 한 줄에 전월·다음월을 함께 표시 (작성자별로 한 줄)
       const groups = {};
@@ -3839,6 +4689,23 @@
         '<td class="small">' + esc(g.name) + '</td>' +
         '<td class="text-end">' + (g.mine ? '<button class="btn btn-sm btn-outline-primary" data-biz="' + esc(g.biz) + '" onclick="editFoundation(this.dataset.biz)">수정</button>' : '') + '</td></tr>'
       ).join('') : '<tr class="loading-row"><td colspan="5">담당 사업의 이번 달 입력이 없습니다.</td></tr>';
+
+      // 전체 재단 입력 (모든 사업, 모든 작성자) - 읽기 전용
+      const allGroups = {};
+      state.meeting.rows.filter(r => r.kind === '재단').forEach(r => {
+        const key = r.biz + '|' + r.email;
+        allGroups[key] = allGroups[key] || { biz: r.biz, name: r.name, prev: '', next: '' };
+        if (r.item === '전월') allGroups[key].prev = r.text;
+        if (r.item === '다음월') allGroups[key].next = r.text;
+      });
+      const all = Object.keys(allGroups).map(k => allGroups[k]).sort((a, b) =>
+        a.biz.localeCompare(b.biz, 'ko') || String(a.name).localeCompare(String(b.name), 'ko'));
+      document.getElementById('foundationAllRows').innerHTML = all.length ? all.map(g =>
+        '<tr><td class="fw-bold">' + esc(g.biz) + '</td>' +
+        '<td class="small" style="white-space:pre-wrap">' + (esc(g.prev) || '<span class="text-muted">없음</span>') + '</td>' +
+        '<td class="small" style="white-space:pre-wrap">' + (esc(g.next) || '<span class="text-muted">없음</span>') + '</td>' +
+        '<td class="small">' + esc(g.name) + '</td></tr>'
+      ).join('') : '<tr class="loading-row"><td colspan="4">이번 달 재단 입력이 없습니다.</td></tr>';
     }
 
     function addBiz() {
@@ -3851,12 +4718,21 @@
       save('removeMyBusiness', biz).then(() => { toast('담당 사업에서 뺐습니다.'); loadMeeting(); }).catch(fail);
     }
 
+    // 사업을 고르면 입력칸을 채움. 이번 달에 아직 쓴 적이 없으면 전월 '다음월 특이사항'을 전월 칸에 미리 채움
+    function fillFoundationForm(biz) {
+      const cur = state.meeting.rows.filter(r => r.mine && r.kind === '재단' && r.biz === biz);
+      const prev = ((state.meetingPrev && state.meetingPrev.rows) || []).filter(r => r.mine && r.kind === '재단' && r.biz === biz);
+      const prevNext = (prev.find(r => r.item === '다음월') || {}).text || '';
+      const fromPrev = cur.length === 0 && !!prevNext;
+      document.getElementById('mBiz').value = biz;
+      document.getElementById('mPrev').value = fromPrev ? prevNext : ((cur.find(r => r.item === '전월') || {}).text || '');
+      document.getElementById('mNext').value = (cur.find(r => r.item === '다음월') || {}).text || '';
+      document.getElementById('mPrevHint').textContent = fromPrev ? '전월 다음월 특이사항을 가져왔습니다. 확인하고 고친 뒤 저장하세요.' : '';
+    }
+
     // 내가 쓴 사업 내용을 입력칸으로 불러와서 고칠 수 있게 함
     function editFoundation(biz) {
-      const mine = state.meeting.rows.filter(r => r.mine && r.kind === '재단' && r.biz === biz);
-      document.getElementById('mBiz').value = biz;
-      document.getElementById('mPrev').value = (mine.find(r => r.item === '전월') || {}).text || '';
-      document.getElementById('mNext').value = (mine.find(r => r.item === '다음월') || {}).text || '';
+      fillFoundationForm(biz);
       window.scrollTo(0, 0);
     }
 
@@ -4181,6 +5057,79 @@
     // 학기 선택: 선택한 학기의 ID를 모든 배움터 호출에 넘김 (처음에는 사용 중인 학기)
     function learnTermId() { return state.learnTerm; }
 
+    // 신청 화면 주소에 학기 ID를 붙여서 그 학기 화면이 열리게 함
+    // 상단 제목: 선택한 학기 이름 + 접수 (예: 2027년 상반기 어르신 배움터 접수)
+    function updateLearnTitle() {
+      const sel = document.getElementById('lTerm');
+      const opt = sel && sel.options[sel.selectedIndex];
+      document.getElementById('lTitle').textContent = opt ? opt.textContent.replace(' (사용 중)', '') + ' 접수' : '배움터 접수';
+    }
+
+    // 접수자 명단 CSV 받기 · 인쇄 (화면에 보이는 명단 그대로)
+    function downloadLearnCsv() {
+      const rows = [['상태', '접수일시·취소시각', '성명', '생년월일', '성별', '연락처', '면제', '신청 강좌']];
+      learnViewRows().forEach(r => { const a = r.a; rows.push([a.cancelled ? '취소' : '접수', a.cancelled ? a.cancelAt : a.date, a.name, a.dob, a.gender, a.phone, a.benefit || '', r.items.map(x => x.c).join(' / ')]); });
+      const csv = rows.map(r => r.map(v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+      const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = document.getElementById('lTitle').textContent + ' 명단.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    }
+
+    function printLearnList() {
+      const body = learnViewRows().map(r => { const a = r.a; return '<tr><td>' + (a.cancelled ? '취소' : '접수') + '</td><td>' + esc(a.cancelled ? a.cancelAt : a.date) +
+        '</td><td>' + esc(a.name) + '</td><td>' + esc(a.dob) + '</td><td>' + esc(a.gender) + '</td><td>' + esc(a.phone) +
+        '</td><td>' + esc(a.benefit || '') + '</td><td>' + esc(r.items.map(x => x.c).join(' / ')) + '</td></tr>'; }).join('');
+      printTableArea('lPrintArea', document.getElementById('lTitle').textContent + ' 접수자 명단',
+        '<table><thead><tr><th>상태</th><th>접수일시</th><th>성명</th><th>생년월일</th><th>성별</th><th>연락처</th><th>면제</th><th>신청 강좌</th></tr></thead><tbody>' + body + '</tbody></table>');
+    }
+
+    // 화면에 숨겨 둔 영역에 표를 넣고 인쇄 (새 창을 열지 않음)
+    function printTableArea(id, title, tableHtml) {
+      let area = document.getElementById(id);
+      if (!area) {
+        area = document.createElement('div');
+        area.id = id;
+        document.body.appendChild(area);
+      }
+      area.innerHTML = '<style>#' + id + '{display:none}' +
+        '@media print{body *{visibility:hidden}#' + id + ',#' + id + ' *{visibility:visible}' +
+        '#' + id + '{display:block;position:absolute;left:0;top:0;width:100%;padding:16px;font-family:sans-serif;color:#000}' +
+        '#' + id + ' table{border-collapse:collapse;width:100%;font-size:12px}' +
+        '#' + id + ' th,#' + id + ' td{border:1px solid #999;padding:4px 6px;text-align:left}}</style>' +
+        '<h3>' + esc(title) + '</h3>' + tableHtml;
+      window.print();
+    }
+
+    // 현황 탭: 신청 화면 미리보기 (세로 1080×1920 기준으로 맞춤)
+    function toggleLearnPreview() {
+      const wrap = document.getElementById('lPreviewWrap');
+      const btn = document.getElementById('lPrevBtn');
+      const off = '<div class="preview-placeholder small">미리보기 켜기를 누르면 지금 선택한 학기의 신청 화면이 여기에 나옵니다.</div>';
+      if (wrap.querySelector('iframe')) {
+        wrap.innerHTML = off;
+        btn.textContent = '미리보기 켜기';
+        return;
+      }
+      run('listLearnTerms').then(list => {
+        const t = list.find(x => x.id === learnTermId());
+        if (!t || !t.url) return toast('이 학기의 신청 화면 주소를 찾을 수 없어요.');
+        wrap.innerHTML = '<iframe src="' + esc(t.url) + '"></iframe>';
+        document.getElementById('lPrevNewTab').href = t.url;
+        btn.textContent = '미리보기 끄기';
+        fitPreview();
+      }).catch(fail);
+    }
+
+    function withTermParam(url, termId) {
+      if (!url) return '';
+      return url + (url.indexOf('?') === -1 ? '?' : '&') + 'term=' + encodeURIComponent(termId || '');
+    }
+
     function loadLearnTerms() {
       run('listLearnTerms').then(list => {
         const sel = document.getElementById('lTerm');
@@ -4188,12 +5137,14 @@
         const active = list.find(t => t.active) || list[0];
         state.learnTerm = active ? active.id : undefined;
         if (state.learnTerm) sel.value = state.learnTerm;
+        updateLearnTitle();
         loadLearnStatus();
       }).catch(fail);
     }
 
     function changeLearnTerm() {
       state.learnTerm = document.getElementById('lTerm').value;
+      updateLearnTitle();
       state.learnList = [];
       state.learnStatus = null;
       state.lotteryCourses = null;
@@ -4220,7 +5171,7 @@
         document.getElementById('lPhase').innerHTML = '<span class="mode-pill ' + phaseClass + '">' + esc(s.schedule.phase) + '</span>';
         document.getElementById('lPeriod').textContent = s.schedule.start + ' ~ ' + s.schedule.end;
         const app = document.getElementById('learnAppLink');
-        if (s.schedule.appUrl) { app.href = s.schedule.appUrl; app.classList.remove('d-none'); }
+        if (s.schedule.appUrl) { app.href = withTermParam(s.schedule.appUrl, s.termId); app.classList.remove('d-none'); }
         document.getElementById('lActual').textContent = s.actual + '명 / ' + s.enrollment + '건';
         document.getElementById('lGender').textContent = '남 ' + s.gender['남'] + ' · 여 ' + s.gender['여'];
         document.getElementById('lNet').textContent = won(s.finance.net);
@@ -4248,8 +5199,230 @@
 
         const filter = document.getElementById('lCourseFilter');
         const cur = filter.value;
-        filter.innerHTML = '<option value="">전체 강좌</option>' + s.courses.map(c => '<option>' + esc(c.name) + '</option>').join('');
+        filter.innerHTML = '<option value="">강좌 선택</option>' + s.courses.map(c => '<option>' + esc(c.name) + '</option>').join('');
         filter.value = cur;
+      }).catch(fail);
+    }
+
+    // ---------- 학기·과목·조건 설정 ----------
+    let ctTermId = null;
+    let ctEditRow = null;
+
+    function lv(id) { return document.getElementById(id).value.trim(); }
+
+    function loadLearnTermsTab() {
+      run('listLearnTerms').then(list => {
+        renderTermList(list);
+        const sel = document.getElementById('ctTerm');
+        sel.innerHTML = list.map(t => '<option value="' + esc(t.id) + '">' + esc(t.name) + (t.active ? ' (사용 중)' : '') + '</option>').join('');
+        if (!ctTermId || !list.some(t => t.id === ctTermId)) {
+          const active = list.find(t => t.active) || list[0];
+          ctTermId = active ? active.id : null;
+        }
+        if (ctTermId) sel.value = ctTermId;
+        if (ctTermId) loadCourseAdmin();
+      }).catch(fail);
+    }
+
+    function renderTermList(list) {
+      document.getElementById('ltList').innerHTML = list.length ? list.map(t =>
+        '<div class="d-flex justify-content-between align-items-center border-bottom py-2"><div><div class="fw-semibold">' + esc(t.name) + '</div><div class="text-muted">' + esc(t.id) + ' · ' + esc(t.group || '어르신') + '</div></div>' +
+        '<div class="d-flex flex-wrap gap-1 justify-content-end"><a class="btn btn-sm btn-light border" href="' + esc(t.url) + '" target="_blank" rel="noopener">신청 화면 보기</a>' +
+        '<button class="btn btn-sm btn-light border" onclick="openLearnFull(\'' + esc(t.id) + '\')">접수 현황</button>' +
+        '<a class="btn btn-sm btn-light border" href="' + esc(t.statusUrl) + '" target="_blank" rel="noopener">공개 현황</a>' +
+        (t.active ? '<span class="badge text-bg-success align-self-center">사용 중</span>' : '<button class="btn btn-sm btn-outline-primary" onclick="activateTermValue(\'' + esc(t.id) + '\')">사용으로 전환</button>') + '</div></div>'
+      ).join('') : '<span class="text-muted">학기가 없습니다.</span>';
+    }
+
+    // 학기 목록의 '접수 현황': 대시보드에서 전체 정보(이름·생년월일·연락처)가 보이는 접수자 명단으로 이동
+    function openLearnFull(termId) {
+      state.learnTerm = termId;
+      const sel = document.getElementById('lTerm');
+      if (sel) sel.value = termId;
+      updateLearnTitle();
+      state.learnStatus = null;
+      showModule('learn');
+      showTab('lList');
+      loadLearnList();
+    }
+
+    function activateTermValue(termId) {
+      if (!confirm(termId + ' 학기를 사용 중으로 바꿀까요?\n\n접수 화면의 기본 학기와 현황 화면이 이 학기로 바뀝니다.')) return;
+      save('setLearnActiveTerm', termId).then(list => {
+        state.learnTerm = termId;
+        renderTermList(list);
+        ctTermId = termId;
+        toast('사용 학기를 바꿨습니다.');
+        loadLearnTermsTab();
+        loadLearnStatus();
+      }).catch(fail);
+    }
+
+    function createLearnTermValue() {
+      const data = { group: lv('ntGroup'), termId: lv('ntId'), name: lv('ntName'), start: lv('ntStart'), end: lv('ntEnd'), result: lv('ntResult') };
+      if (!confirm('"' + data.name + '" 학기를 만들까요?\n신청 시트와 강좌정보 시트가 새로 만들어집니다.')) return;
+      save('createLearnTerm', data).then(r => {
+        ctTermId = r.termId;
+        toast('학기를 만들었습니다. 과목을 추가한 뒤 사용으로 전환하세요.');
+        ['ntId', 'ntName', 'ntStart', 'ntEnd', 'ntResult'].forEach(id => { document.getElementById(id).value = ''; });
+        loadLearnTermsTab();
+      }).catch(fail);
+    }
+
+    function loadCourseAdmin() {
+      ctTermId = document.getElementById('ctTerm').value || ctTermId;
+      if (!ctTermId) return;
+      run('getLearnCourseList', ctTermId).then(list => {
+        state.courseAdmin = list;
+        document.getElementById('ctRows').innerHTML = list.length ? list.map(c =>
+          '<tr><td>' + (c.type === '특강' ? '특강<br><small class="text-muted">' + esc((c.dates || []).join(', ')) + '</small>' : esc(c.day)) + '</td><td class="fw-semibold">' + esc(c.name) + (c.notice ? ' <span class="badge text-bg-warning">안내</span>' : '') + (c.gradeMin || c.gradeMax ? '<br><small class="text-muted">' + esc(c.gradeMin || '') + ' ~ ' + esc(c.gradeMax || '') + '</small>' : '') + '</td><td class="text-nowrap">' + esc(c.start) + '~' + esc(c.end) + '</td>' +
+          '<td class="text-end">' + c.quota + '</td><td class="text-nowrap">' + esc(Number(c.fee).toLocaleString()) + '원</td><td>' + esc(c.room) + '</td>' +
+          '<td class="text-end">' + c.count + '</td>' +
+          '<td class="text-end text-nowrap"><button class="btn btn-sm btn-light" onclick="editCourse(' + c.row + ')">수정</button> ' +
+          '<button class="btn btn-sm btn-outline-danger" onclick="removeCourse(' + c.row + ')">삭제</button></td></tr>'
+        ).join('') : '<tr><td colspan="8" class="text-center text-muted">등록된 과목이 없습니다.</td></tr>';
+      }).catch(fail);
+      run('getLearnRestrictions', ctTermId).then(text => { document.getElementById('restrictText').value = text; }).catch(fail);
+      run('getLearnJobCount', ctTermId).then(n => { document.getElementById('jobCount').textContent = n; }).catch(fail);
+      run('getLearnNotice', ctTermId).then(n => {
+        document.getElementById('ntcPeriod').value = n.period || '';
+        document.getElementById('ntcContact').value = n.contact || '';
+        document.getElementById('ntcExtra').value = n.extra || '';
+        document.getElementById('ntcMode').value = n.mode || '추첨';
+        document.getElementById('ntcAgeMin').value = n.ageMin || '';
+        document.getElementById('ntcAgeMax').value = n.ageMax || '';
+        document.getElementById('ntcRefMode').value = n.refMode || '접수';
+        document.getElementById('ntcRefDate').value = n.refDate || '';
+        document.getElementById('ntcCourseStart').value = n.courseStart || '';
+        ntcStartDate = n.startDate || '';
+        updateAgeHint();
+        document.getElementById('ntcMaxCourses').value = n.maxCourses || '';
+        document.getElementById('ntcBenefits').value = n.benefits || '';
+        document.getElementById('ntcWait').value = n.waitAllowed === false ? 'N' : 'Y';
+      }).catch(fail);
+    }
+
+    // 요일 체크박스 값 설정 (배열)
+    function setCtDays(days) {
+      document.querySelectorAll('.ctDayChk').forEach(x => { x.checked = days.indexOf(x.value) !== -1; });
+    }
+
+    function editCourse(row) {
+      const c = (state.courseAdmin || []).find(x => x.row === row);
+      if (!c) return;
+      ctEditRow = row;
+      setCtDays(c.type === '특강' ? [] : (c.days || String(c.day || '').split(',').map(s => s.trim())));
+      document.getElementById('ctName').value = c.name;
+      document.getElementById('ctStart').value = c.start;
+      document.getElementById('ctEnd').value = c.end;
+      document.getElementById('ctQuota').value = c.quota;
+      document.getElementById('ctFee').value = c.fee;
+      document.getElementById('ctRoom').value = c.room;
+      document.getElementById('ctType').value = c.type === '특강' ? '특강' : '정규';
+      document.getElementById('ctGradeMin').value = c.gradeMin || '';
+      document.getElementById('ctGradeMax').value = c.gradeMax || '';
+      document.getElementById('ctDates').value = (c.dates || []).join(', ');
+      document.getElementById('ctNotice').value = c.notice || '';
+      toggleCourseType();
+      document.getElementById('ctFormTitle').textContent = '과목 수정: ' + c.name;
+      document.getElementById('ctSaveBtn').textContent = '수정 저장';
+    }
+
+    function resetCourseForm() {
+      ctEditRow = null;
+      setCtDays([]);
+      ['ctName', 'ctStart', 'ctEnd', 'ctQuota', 'ctFee', 'ctRoom', 'ctDates', 'ctNotice'].forEach(id => { document.getElementById(id).value = ''; });
+      document.getElementById('ctType').value = '정규';
+      document.getElementById('ctGradeMin').value = '';
+      document.getElementById('ctGradeMax').value = '';
+      toggleCourseType();
+      document.getElementById('ctFormTitle').textContent = '과목 추가';
+      document.getElementById('ctSaveBtn').textContent = '추가';
+    }
+
+    // 특강이면 날짜 칸, 정규면 요일 칸
+    function toggleCourseType() {
+      const special = document.getElementById('ctType').value === '특강';
+      document.getElementById('ctDatesBox').style.display = special ? '' : 'none';
+      document.querySelectorAll('.ctDayChk').forEach(x => { x.disabled = special; });
+      updateGradeHint();
+    }
+
+    // 학년 선택에 따라 "지금 설정하면 어떻게 되는지" 안내
+    function updateGradeHint() {
+      const lo = document.getElementById('ctGradeMin').value;
+      const hi = document.getElementById('ctGradeMax').value;
+      const lab = v => v === '미취학' ? v : v + '학년';
+      let text;
+      if (!lo && !hi) text = '→ 현재: 학년 제한 없음 (모든 학년 신청 가능)';
+      else if (lo && !hi) text = '→ 현재: ' + lab(lo) + ' 이상만 신청 가능';
+      else if (!lo && hi) text = '→ 현재: ' + lab(hi) + ' 이하만 신청 가능';
+      else if (lo === hi) text = '→ 현재: ' + lab(lo) + '만 신청 가능';
+      else text = '→ 현재: ' + lab(lo) + ' ~ ' + lab(hi) + ' 신청 가능';
+      const el = document.getElementById('ctGradeHint');
+      if (el) el.textContent = text;
+    }
+
+    function saveCourseValue() {
+      const days = Array.from(document.querySelectorAll('.ctDayChk')).filter(x => x.checked).map(x => x.value);
+      const c = { type: lv('ctType'), day: days.join(', '), days: days, name: lv('ctName'), start: lv('ctStart'), end: lv('ctEnd'), quota: lv('ctQuota'), fee: lv('ctFee') || '0', room: lv('ctRoom'),
+        gradeMin: lv('ctGradeMin'), gradeMax: lv('ctGradeMax'), dates: lv('ctDates'), notice: document.getElementById('ctNotice').value.trim() };
+      save('saveLearnCourse', ctTermId, c, ctEditRow).then(() => {
+        toast(ctEditRow ? '과목을 수정했습니다.' : '과목을 추가했습니다.');
+        resetCourseForm();
+        loadCourseAdmin();
+      }).catch(fail);
+    }
+
+    function removeCourse(row) {
+      const c = (state.courseAdmin || []).find(x => x.row === row);
+      if (!confirm('"' + (c ? c.name : '') + '" 과목을 삭제할까요?')) return;
+      save('deleteLearnCourse', ctTermId, row).then(() => {
+        toast('과목을 삭제했습니다.');
+        loadCourseAdmin();
+      }).catch(fail);
+    }
+
+    function saveJobListValue() {
+      if (!confirm('참여자 명단을 입력한 내용으로 바꿀까요?\n기존 명단은 지워집니다.')) return;
+      save('saveLearnJobList', ctTermId, document.getElementById('jobText').value).then(n => {
+        toast(n + '명 저장했습니다.');
+        document.getElementById('jobText').value = '';
+        loadCourseAdmin();
+      }).catch(fail);
+    }
+
+    let ntcStartDate = '';
+
+    // 기준일(접수 시작일 / 과정 시작일 / 직접 입력)에 따라 출생 날짜 기준을 바로 보여 줌
+    function updateAgeHint() {
+      const mode = document.getElementById('ntcRefMode').value;
+      const ref = mode === '과정' ? document.getElementById('ntcCourseStart').value
+        : mode === '직접' ? document.getElementById('ntcRefDate').value : ntcStartDate;
+      const min = parseInt(document.getElementById('ntcAgeMin').value, 10);
+      const max = parseInt(document.getElementById('ntcAgeMax').value, 10);
+      const hint = document.getElementById('ntcAgeHint');
+      if (!ref) { hint.textContent = '기준일이 없어요. 접수 시작일을 입력하거나 과정 시작일·직접 입력 날짜를 넣어 주세요.'; return; }
+      if (isNaN(min) && isNaN(max)) { hint.textContent = '기준일 ' + ref + ' · 나이를 비워 두면 기본값(어르신 60세 이상, 성인 20~64세, 아동 6~13세)을 써요.'; return; }
+      const [y, m, d] = ref.split('-').map(Number);
+      const fmt = dt => dt.getFullYear() + '년 ' + (dt.getMonth() + 1) + '월 ' + dt.getDate() + '일';
+      let text = '기준일 ' + ref + ' · ';
+      if (!isNaN(min)) text += fmt(new Date(y - min, m - 1, d)) + ' 이전 출생';
+      if (!isNaN(max) && max < 120) text += ' ~ ' + fmt(new Date(y - max - 1, m - 1, d + 1)) + ' 이후 출생';
+      hint.textContent = text + ' 신청 가능';
+    }
+
+    function saveNoticeValue() {
+      const data = { mode: lv('ntcMode'), period: lv('ntcPeriod'), contact: lv('ntcContact'), extra: document.getElementById('ntcExtra').value.trim(),
+        ageMin: lv('ntcAgeMin'), ageMax: lv('ntcAgeMax'), maxCourses: lv('ntcMaxCourses'),
+        refMode: lv('ntcRefMode'), refDate: lv('ntcRefDate'), courseStart: lv('ntcCourseStart'),
+        benefits: document.getElementById('ntcBenefits').value, waitAllowed: lv('ntcWait') !== 'N' };
+      save('saveLearnNotice', ctTermId, data).then(() => toast('접수 결과 안내 문구를 저장했습니다.')).catch(fail);
+    }
+
+    function saveRestrictionsValue() {
+      save('saveLearnRestrictions', ctTermId, document.getElementById('restrictText').value).then(n => {
+        toast('중복 신청 제한 ' + n + '그룹을 저장했습니다.');
       }).catch(fail);
     }
 
@@ -4259,20 +5432,71 @@
       run('getLearnApplicants', learnTermId()).then(list => { state.learnList = list; renderLearnList(); }).catch(fail);
     }
 
-    function renderLearnList() {
+    // 검색·강좌 필터·취소 표시 옵션을 적용한 명단 (화면 표시, CSV, 인쇄가 같이 씀)
+    // 보기 방식: 사람별(한 사람 한 줄, 신청 강좌 전부) · 강좌별(선택한 강좌 신청자, 그 강좌만 표시) · 전체(신청 한 건마다 한 줄)
+    function learnViewMode() { return document.getElementById('lViewMode').value; }
+
+    // 검색·취소 표시·강좌별 보기 옵션을 적용한 신청자 목록 (화면 표시, CSV, 인쇄가 같이 씀)
+    function visibleLearnList() {
       const q = document.getElementById('lSearch').value.trim().replace(/\s+/g, '');
       const course = document.getElementById('lCourseFilter').value;
+      const byCourse = learnViewMode() === '강좌별' && course;
       const digits = q.replace(/[^0-9]/g, '');
-      const list = state.learnList.filter(a =>
-        (!course || a.courses.indexOf(course) !== -1) &&
+      return state.learnList.filter(a =>
+        (document.getElementById('lShowCancel').checked || !a.cancelled) &&
+        (!byCourse || a.courses.indexOf(course) !== -1) &&
         (!q || a.name.replace(/\s+/g, '').indexOf(q) !== -1 || (digits && (a.dob + a.phone).replace(/[^0-9]/g, '').indexOf(digits) !== -1)));
-      document.getElementById('lListCount').textContent = list.length + '명';
-      document.getElementById('lListRows').innerHTML = list.length ? list.map(a => {
+    }
+
+    // 화면에 한 줄로 그릴 항목: { a(신청자), idx, items:[{c(강좌명), ci(강좌 번호)}] }
+    function learnViewRows() {
+      const mode = learnViewMode();
+      const course = document.getElementById('lCourseFilter').value;
+      const rows = [];
+      visibleLearnList().forEach(a => {
         const idx = state.learnList.indexOf(a);
+        const all = a.courses.map((c, ci) => ({ c: c, ci: ci }));
+        if (mode === '전체') all.forEach(x => rows.push({ a: a, idx: idx, items: [x] }));
+        else if (mode === '강좌별' && course) rows.push({ a: a, idx: idx, items: all.filter(x => x.c === course) });
+        else rows.push({ a: a, idx: idx, items: all });
+      });
+      return rows;
+    }
+
+    function renderLearnList() {
+      const mode = learnViewMode();
+      document.getElementById('lCourseFilter').disabled = mode !== '강좌별';
+      const rows = learnViewRows();
+      const people = new Set(rows.map(r => r.a)).size;
+      const cancelN = new Set(rows.filter(r => r.a.cancelled).map(r => r.a)).size;
+      const countText = mode === '전체' ? rows.length + '건' : people + '명';
+      document.getElementById('lListCount').textContent = countText + (cancelN ? ' · 취소 ' + cancelN + '명' : '');
+      document.getElementById('lListRows').innerHTML = rows.length ? rows.map(r => {
+        const a = r.a, idx = r.idx;
+        if (a.cancelled) {
+          return '<tr class="text-muted"><td class="small text-nowrap">' + esc(a.cancelAt) + '</td><td class="fw-bold text-nowrap">' + esc(a.name) +
+            ' <span class="badge text-bg-secondary">취소</span></td><td>' + esc(a.dob) + '</td><td>' + esc(a.gender) +
+            '</td><td class="text-nowrap">' + esc(a.phone) + '</td><td class="small">' + (a.benefit && a.benefit !== '해당없음' ? esc(a.benefit) : '') +
+            '</td><td class="small">' + r.items.map(x => esc(x.c)).join('<br>') + '</td><td class="small text-end text-nowrap">' + esc(a.cancelType) + '</td></tr>';
+        }
         return '<tr><td class="small text-nowrap">' + esc(a.date) + '</td><td class="fw-bold text-nowrap">' + esc(a.name) + '</td><td>' + esc(a.dob) + '</td><td>' + esc(a.gender) +
           '</td><td class="text-nowrap">' + esc(a.phone) + '</td><td class="small">' + (a.benefit && a.benefit !== '해당없음' ? esc(a.benefit) : '') + '</td><td class="small">' +
-          a.courses.map(esc).join('<br>') + '</td><td class="text-end"><button class="btn btn-sm btn-outline-danger text-nowrap" onclick="cancelLearn(' + idx + ')">취소</button></td></tr>';
+          r.items.map(x => esc(x.c) + ' <button class="btn btn-sm btn-link text-danger p-0 small" onclick="cancelLearnCourseBtn(' + idx + ', ' + x.ci + ')">취소</button>').join('<br>') +
+          '</td><td class="text-end"><button class="btn btn-sm btn-outline-danger text-nowrap" onclick="cancelLearn(' + idx + ')">취소</button></td></tr>';
       }).join('') : '<tr class="loading-row"><td colspan="8">해당하는 신청자가 없습니다.</td></tr>';
+    }
+
+    // 강좌 한 개만 취소 (같은 신청의 다른 강좌는 유지)
+    function cancelLearnCourseBtn(idx, ci) {
+      const a = state.learnList[idx];
+      const course = a && a.courses[ci];
+      if (!course) return;
+      if (!confirm(a.name + ' (' + a.dob + ') 님의 "' + course + '" 강좌만 취소할까요?\n다른 강좌 신청은 그대로 남습니다.\n\n원래 내용은 백업대장 탭에 남습니다.')) return;
+      save('cancelLearnCourse', a.row, course, a.name, a.dob, learnTermId()).then(list => {
+        state.learnList = list;
+        renderLearnList();
+        toast('"' + course + '" 강좌를 취소했습니다.');
+      }).catch(fail);
     }
 
     function cancelLearn(idx) {
@@ -4285,6 +5509,63 @@
       }).catch(fail);
     }
 
+    // ---------- 접수 링크 · QR ----------
+    // 접수 링크는 learnAppLink 버튼의 주소(학기 번호가 붙은 주소)를 그대로 씀
+    function learnAppUrl() {
+      const app = document.getElementById('learnAppLink');
+      return app.classList.contains('d-none') ? '' : (app.getAttribute('href') ? app.href : '');
+    }
+
+    // QR 모듈을 캔버스에 직접 그림 (PNG로 받을 때도 같은 캔버스를 씀)
+    function learnQrCanvas(url, scale) {
+      const qr = qrcode(0, 'M');
+      qr.addData(url);
+      qr.make();
+      const n = qr.getModuleCount(), margin = 4, size = (n + margin * 2) * scale;
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = size;
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#000000';
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+        if (qr.isDark(r, c)) ctx.fillRect((c + margin) * scale, (r + margin) * scale, scale, scale);
+      }
+      return cv;
+    }
+
+    function openLearnQr() {
+      const url = learnAppUrl();
+      if (!url) return toast('접수 화면 주소가 아직 없어요. 일정·시트 탭에서 신청 화면 주소를 먼저 넣어 주세요.');
+      const box = document.getElementById('learnQrBox');
+      box.innerHTML = '';
+      const img = learnQrCanvas(url, 8);
+      img.style.width = '240px';
+      img.style.height = '240px';
+      box.appendChild(img);
+      document.getElementById('learnQrUrl').value = url;
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('learnQrModal')).show();
+    }
+
+    function copyLearnUrl() {
+      const input = document.getElementById('learnQrUrl');
+      input.select();
+      const done = () => toast('접수 주소를 복사했습니다.');
+      if (navigator.clipboard) navigator.clipboard.writeText(input.value).then(done).catch(() => { document.execCommand('copy'); done(); });
+      else { document.execCommand('copy'); done(); }
+    }
+
+    function downloadLearnQr() {
+      const url = document.getElementById('learnQrUrl').value;
+      if (!url) return;
+      const link = document.createElement('a');
+      link.href = learnQrCanvas(url, 12).toDataURL('image/png');
+      link.download = (document.getElementById('lTitle').textContent || '배움터 접수') + ' QR.png';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    }
+
     // ---------- 추첨 ----------
     function loadLotteryCourses() {
       run('getLotteryCourses', learnTermId()).then(list => {
@@ -4293,7 +5574,7 @@
           '<div class="col-12 col-md-6 col-xl-4"><div class="card p-3 h-100">' +
           '<div class="d-flex justify-content-between align-items-start mb-2"><div class="fw-bold">' + esc(c.name) + '</div>' +
           (c.done ? '<span class="badge text-bg-primary">추첨 완료</span>' : '<span class="badge text-bg-warning">추첨 필요</span>') + '</div>' +
-          '<div class="small text-muted mb-3">' + esc(c.day) + '요일 · 정원 ' + c.quota + '명 / 신청 ' + c.count + '명</div>' +
+          '<div class="small text-muted mb-3">' + esc(String(c.day || '').split(', ').map(d => d + '요일').join(', ')) + ' · 정원 ' + c.quota + '명 / 신청 ' + c.count + '명</div>' +
           '<div class="d-flex gap-2 mt-auto">' +
           (c.needed ? '<button class="btn btn-sm btn-primary flex-fill" onclick="startDraw(' + idx + ')">' + (c.done ? '다시 추첨' : '추첨하기') + '</button>' : '') +
           (c.done ? '<button class="btn btn-sm btn-light flex-fill" onclick="showSavedDraw(' + idx + ')">저장된 결과</button>' : '') +
@@ -4360,14 +5641,62 @@
       document.getElementById('stageTitle').textContent = d.course + ' 추첨 결과';
       document.getElementById('stageInfo').textContent = '정원 ' + d.quota + '명 · 신청 ' + d.total + '명 · 합격 ' + passN + '명 · 대기 ' + (d.list.length - passN) + '명';
       const card = x => '<div class="stage-card' + (x.pass ? '' : ' wait') + '"><small>' + esc(x.label) + '</small>' + esc(x.display) + '</div>';
-      document.getElementById('stagePass').innerHTML = d.list.filter(x => x.pass).map(card).join('');
-      document.getElementById('stageWait').innerHTML = d.list.filter(x => !x.pass).map(card).join('');
+      // 처음엔 비워 두고, 이름이 돌아간 뒤 한 명씩 공개 (합격자 먼저, 그다음 대기자)
+      document.getElementById('stagePass').innerHTML = '';
+      document.getElementById('stageWait').innerHTML = '';
+      stageQueue = d.list.filter(x => x.pass).concat(d.list.filter(x => !x.pass));
+      stageIdx = 0;
+      stageReady = false;
+      const nb = document.getElementById('stageNextBtn');
+      nb.disabled = true;
+      nb.textContent = '추첨 중…';
       const stage = document.getElementById('stage');
       stage.classList.remove('d-none');
       try { stage.requestFullscreen && stage.requestFullscreen(); } catch (e) {}
-      const cards = stage.querySelectorAll('.stage-card');
-      cards.forEach((el, i) => setTimeout(() => el.classList.add('show'), 250 * i + 300));
+      stageRollAnim(d.list, () => {
+        stageReady = true;
+        nb.disabled = false;
+        nb.textContent = '다음 발표 ▶';
+      });
     }
+
+    // 발표 화면 진행: 이름이 빠르게 돌아가다 멈춘 뒤, 다음 버튼·스페이스·→ 로 한 명씩 공개
+    let stageQueue = [], stageIdx = 0, stageReady = false;
+
+    function stageRollAnim(list, done) {
+      const roll = document.getElementById('stageRoll');
+      roll.classList.remove('d-none');
+      const start = Date.now();
+      const tick = () => {
+        const pick = list.length ? list[Math.floor(Math.random() * list.length)] : null;
+        roll.textContent = pick ? pick.display : '';
+        if (Date.now() - start < 2500) { setTimeout(tick, 80); return; }
+        roll.classList.add('d-none');
+        done();
+      };
+      tick();
+    }
+
+    function revealNextStage() {
+      if (!stageReady || stageIdx >= stageQueue.length) return;
+      const x = stageQueue[stageIdx++];
+      const el = document.createElement('div');
+      el.className = 'stage-card' + (x.pass ? '' : ' wait');
+      el.innerHTML = '<small>' + esc(x.label) + '</small>' + esc(x.display);
+      document.getElementById(x.pass ? 'stagePass' : 'stageWait').appendChild(el);
+      requestAnimationFrame(() => el.classList.add('show'));
+      const nb = document.getElementById('stageNextBtn');
+      const done = stageIdx >= stageQueue.length;
+      nb.textContent = done ? '발표 끝' : '다음 발표 ▶';
+      nb.disabled = done;
+    }
+
+    document.addEventListener('keydown', e => {
+      const st = document.getElementById('stage');
+      if (!st || st.classList.contains('d-none')) return;
+      if (e.key === 'Escape') return closeStage();
+      if (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); revealNextStage(); }
+    });
 
     function closeStage() {
       document.getElementById('stage').classList.add('d-none');
@@ -4392,17 +5721,34 @@
       const list = state.winners.list.filter(p => !q || p.name.replace(/\s+/g, '').indexOf(q) !== -1 || String(p.phone).replace(/[^0-9]/g, '').indexOf(q) !== -1);
       document.getElementById('lwRows').innerHTML = list.length ? list.map(p =>
         '<tr><td class="fw-bold text-nowrap">' + esc(p.name) + '</td><td>' + esc(p.dob) + '</td><td class="text-nowrap">' + esc(p.phone) + '</td><td class="small">' +
-        p.passed.map(esc).join('<br>') + '</td><td class="small text-muted">' + p.waiting.map(esc).join('<br>') + '</td><td class="small">' + esc(p.benefit) +
-        '</td><td class="text-end text-nowrap fw-bold">' + won(p.fee) + '</td></tr>'
-      ).join('') : '<tr class="loading-row"><td colspan="7">해당하는 사람이 없습니다.</td></tr>';
+        p.passed.map(esc).join('<br>') + '</td><td class="small">' + ackCellHtml_(p) + '</td><td class="small text-muted">' + p.waiting.map(esc).join('<br>') +
+        '</td><td class="small">' + esc(p.benefit) + '</td><td class="text-end text-nowrap fw-bold">' + won(p.fee) + '</td></tr>'
+      ).join('') : '<tr class="loading-row"><td colspan="8">해당하는 사람이 없습니다.</td></tr>';
     }
 
+    // 안내 확인 칸: 안내가 없으면 '-', 모두 확인하면 '확인 완료', 남은 과목이 있으면 '미확인'과 과목명
+    function ackCellHtml_(p) {
+      if (!p.ackNeeded || !p.ackNeeded.length) return '<span class="text-muted">-</span>';
+      if (!p.ackMissing.length) return '<span class="badge text-bg-success">확인 완료</span>';
+      return '<span class="badge text-bg-danger">미확인 ' + p.ackMissing.length + '</span><div class="text-danger mt-1">' + p.ackMissing.map(esc).join('<br>') + '</div>';
+    }
+
+    // 새 창을 열지 않고 이 화면에 인쇄용 표를 숨겨 두고 인쇄 (데스크톱 앱에서 새 창이 Windows로 넘어가는 문제 방지)
     function printWinners() {
-      const w = window.open('', '_blank');
-      w.document.write('<html><head><meta charset="utf-8"><title>배움터 합격자 대장</title><style>body{font-family:sans-serif;padding:20px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #999;padding:4px 6px;text-align:left}</style></head><body>' +
-        '<h3>어르신 배움터 합격자 대장</h3>' + document.getElementById('lwTable').outerHTML + '</body></html>');
-      w.document.close();
-      w.print();
+      let area = document.getElementById('lwPrintArea');
+      if (!area) {
+        area = document.createElement('div');
+        area.id = 'lwPrintArea';
+        document.body.appendChild(area);
+      }
+      area.innerHTML = '<style>' +
+        '#lwPrintArea{display:none}' +
+        '@media print{body *{visibility:hidden}#lwPrintArea,#lwPrintArea *{visibility:visible}' +
+        '#lwPrintArea{display:block;position:absolute;left:0;top:0;width:100%;padding:16px;font-family:sans-serif;color:#000}' +
+        '#lwPrintArea table{border-collapse:collapse;width:100%;font-size:12px}' +
+        '#lwPrintArea th,#lwPrintArea td{border:1px solid #999;padding:4px 6px;text-align:left}}' +
+        '</style><h3>어르신 배움터 합격자 대장</h3>' + document.getElementById('lwTable').outerHTML;
+      window.print();
     }
 
     // ---------- 일정·시트 ----------
@@ -4415,7 +5761,7 @@
       document.getElementById('lsEnd').value = s.endInput;
       document.getElementById('lsResult').value = s.resultInput;
       const app = document.getElementById('learnAppLink');
-      if (s.appUrl) { app.href = s.appUrl; app.classList.remove('d-none'); }
+      if (s.appUrl) { app.href = withTermParam(s.appUrl, learnTermId()); app.classList.remove('d-none'); }
     }
 
     function saveLearnScheduleValue() {
@@ -4447,7 +5793,23 @@
       return s < 60 ? s + '초 전' : s < 3600 ? Math.floor(s / 60) + '분 전' : kstTime(ms);
     }
 
+    // 지연 알림 설정 상태 (알림 주소와 트리거가 모두 있어야 실제로 메일이 나감)
+    function loadShuttleAlertSetup() {
+      run('getShuttleAlertSetup').then(s => {
+        const el = document.getElementById('sAlertSetup');
+        if (!el) return;
+        if (s.recipients && s.triggerOn) {
+          el.className = 'small text-success';
+          el.textContent = '✅ 지연 알림 설정됨 (받는 주소 ' + s.recipients + '개)';
+        } else {
+          el.className = 'small text-danger';
+          el.textContent = '⚠️ 지연 알림 미설정: ' + (s.recipients ? '' : '받는 주소 없음 ') + (s.triggerOn ? '' : '트리거 없음 (installShuttleAlertTrigger 실행 필요)');
+        }
+      }).catch(() => {});
+    }
+
     function loadShuttleSignageSwitch() {
+      loadShuttleAlertSetup();
       run('getShuttleSignageOn').then(setShuttleSignageSwitch).catch(fail);
     }
 
@@ -4663,7 +6025,8 @@
       return {
         header: { mode: 'text', imageId: '' },
         palette: Object.assign({}, DESIGN_PRESETS[0]),
-        background: { pattern: 'dots', imageId: '' },
+        background: { pattern: 'dots', imageId: '', url: '' },
+        font: 'default',
         deco: { bunting: true, burst: true, confetti: true, chars: false, snow: false, petals: false, hearts: false },
         stickers: { builtin: Object.keys(DESIGN_STICKERS).slice(0, 8), custom: [] },
         ratio: '3:2'
@@ -4680,7 +6043,7 @@
         palette: pal,
         background: Object.assign(base.background, d.background || {}),
         deco: d.deco ? Object.assign({}, d.deco) : base.deco,
-        stickers: { builtin: (d.stickers && d.stickers.builtin) || base.stickers.builtin, custom: (d.stickers && d.stickers.custom) || [] },
+        stickers: { builtin: (d.stickers && d.stickers.builtin) || base.stickers.builtin, custom: (d.stickers && d.stickers.custom) || [], customOn: (d.stickers && Array.isArray(d.stickers.customOn)) ? d.stickers.customOn : ((d.stickers && d.stickers.custom) || []).slice() },
         ratio: d.ratio || base.ratio
       };
     }
@@ -4820,6 +6183,9 @@
       document.getElementById('qColBg').value = d.palette.bg;
       document.getElementById('qBgPattern').value = d.background.pattern;
       document.getElementById('qBgImageRow').classList.toggle('d-none', d.background.pattern !== 'image');
+      document.getElementById('qBgUrlRow').classList.toggle('d-none', d.background.pattern !== 'url');
+      document.getElementById('qBgUrl').value = d.background.url || '';
+      document.getElementById('qFont').value = d.font || 'default';
       setDesignThumb('qBgThumb', d.background.imageId);
       document.getElementById('qRatio').value = d.ratio;
       document.getElementById('qDeco').innerHTML = Object.keys(DESIGN_DECO).map(k =>
@@ -4831,14 +6197,30 @@
       renderCustomStickers();
     }
 
+    // 올린 그림 스티커: 눌러서 쓰는 중(초록 테두리)과 꺼짐(흐리게)을 바꿈. 기본 스티커 체크박스와 같은 방식
     function renderCustomStickers() {
       const list = state.design.stickers.custom;
-      document.getElementById('qCustomStickers').innerHTML = list.map((id, i) =>
-        '<div class="position-relative border rounded bg-white" style="width:56px;height:56px">' +
-          '<img id="qCs_' + i + '" alt="" style="width:100%;height:100%;object-fit:contain">' +
-          '<button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 p-0 px-1 lh-1" title="빼기" onclick="removeStickerImage(' + i + ')">×</button></div>'
-      ).join('');
+      const on = state.design.stickers.customOn || [];
+      document.getElementById('qCustomStickers').innerHTML = list.map((id, i) => {
+        const sel = on.indexOf(id) !== -1;
+        return '<div class="position-relative rounded bg-white" role="button" title="' + (sel ? '쓰는 중 · 눌러서 끄기' : '꺼짐 · 눌러서 쓰기') + '" onclick="toggleCustomSticker(' + i + ')"' +
+          ' style="width:64px;height:64px;cursor:pointer;border:3px solid ' + (sel ? '#7cb342' : '#ced4da') + ';box-shadow:' + (sel ? '0 0 0 3px rgba(124,179,66,.3)' : 'none') +
+          ';opacity:' + (sel ? '1' : '.35') + ';filter:' + (sel ? 'none' : 'grayscale(1)') + ';transition:all .15s">' +
+          '<img id="qCs_' + i + '" alt="" style="width:100%;height:100%;object-fit:contain;padding:2px">' +
+          '<span class="position-absolute bottom-0 start-0 text-white px-1" style="font-size:11px;border-radius:0 6px 0 0;background:' + (sel ? '#5a8f2a' : '#6c757d') + '">' + (sel ? '사용' : '꺼짐') + '</span>' +
+          '<button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 p-0 px-1 lh-1" title="목록에서 지우기" onclick="event.stopPropagation();removeStickerImage(' + i + ')">×</button></div>';
+      }).join('');
       list.forEach((id, i) => setDesignThumb('qCs_' + i, id));
+    }
+
+    function toggleCustomSticker(i) {
+      readDesignForm();
+      const id = state.design.stickers.custom[i];
+      const on = state.design.stickers.customOn;
+      const at = on.indexOf(id);
+      if (at === -1) on.push(id); else on.splice(at, 1);
+      renderCustomStickers();
+      schedulePreview();
     }
 
     // 올린 그림의 작은 보기 (방금 올린 것은 화면에 있는 그림, 예전 것은 서버에서 받아 옴)
@@ -4860,6 +6242,8 @@
         ink: document.getElementById('qColInk').value, bg: document.getElementById('qColBg').value
       };
       d.background.pattern = document.getElementById('qBgPattern').value;
+      d.background.url = document.getElementById('qBgUrl').value.trim();
+      d.font = document.getElementById('qFont').value;
       d.ratio = document.getElementById('qRatio').value;
       Object.keys(DESIGN_DECO).forEach(k => { d.deco[k] = document.getElementById('qDeco_' + k).checked; });
       d.stickers.builtin = Object.keys(DESIGN_STICKERS).filter(k => document.getElementById('qSt_' + k).checked);
@@ -4869,6 +6253,7 @@
       readDesignForm();
       document.getElementById('qHeadImageRow').classList.toggle('d-none', state.design.header.mode !== 'image');
       document.getElementById('qBgImageRow').classList.toggle('d-none', state.design.background.pattern !== 'image');
+      document.getElementById('qBgUrlRow').classList.toggle('d-none', state.design.background.pattern !== 'url');
       schedulePreview();
     }
 
@@ -4933,7 +6318,11 @@
       const room = 8 - state.design.stickers.custom.length;
       if (files.length > room) toast('그림 스티커는 8개까지입니다. 앞의 ' + Math.max(0, room) + '개만 올립니다.', 'warning');
       try {
-        for (const f of files.slice(0, Math.max(0, room))) state.design.stickers.custom.push(await uploadDesignImage(f, 360, 360));
+        for (const f of files.slice(0, Math.max(0, room))) {
+          const id = await uploadDesignImage(f, 360, 360);
+          state.design.stickers.custom.push(id);
+          state.design.stickers.customOn.push(id);
+        }
       } catch (err) { fail(err); }
       input.value = '';
       renderCustomStickers();
@@ -4942,7 +6331,9 @@
 
     function removeStickerImage(i) {
       readDesignForm();
-      state.design.stickers.custom.splice(i, 1);
+      const id = state.design.stickers.custom.splice(i, 1)[0];
+      const at = state.design.stickers.customOn.indexOf(id);
+      if (at !== -1) state.design.stickers.customOn.splice(at, 1);
       renderCustomStickers();
       schedulePreview();
     }
@@ -5264,6 +6655,7 @@
       // 예: 복지사업팀 · 홍길동 사회복지사
       document.getElementById('userName').textContent = [p.dept, [p.name, p.title].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
       showModule('home');
+      refreshActionBanner();
       document.getElementById('linkDisplay').href = boot.lobby.displayUrl;
       document.getElementById('lobbyPreviewNewTab').href = boot.lobby.displayUrl;
       document.getElementById('linkSheet').href = boot.lobby.sheetUrl;

@@ -90,6 +90,13 @@ const TRUCK = {
 const LEARN_REGISTRY_ID = '1_mRID4mwFypGU8pSFMZcwf35NDqjpTLuUUoe2a-mPvc';
 const LEARN_REGISTRY_TAB = '학기목록';
 const LEARN_BACKUP_SHEET = '★접수변경_백업대장';
+// 접수 웹앱 주소 (학기와 상관없이 하나). 대시보드의 '신청 화면' 링크는 여기에 ?term=학기ID 를 붙여서 엶
+const LEARN_APP_URL = 'https://script.google.com/a/macros/geojecwc.kr/s/AKfycbz1ImibOVN-r0qQiBouGDvBs8jALzy24FGW0CqyxqR1MtQ4khOWgmUIrcRqGcsTCkqUUQ/exec';
+const LEARN_RESTRICT_TAB = '중복제한강좌';
+const LEARN_COURSE_HEADERS = ['강좌(표시)', '요일', '시작', '종료', '정원', '강의실'];
+const LEARN_JOB_HEADERS = ['연번', '성명', '생년월일', '사업', '활동시작', '활동종료'];
+const LEARN_FORM_DEFAULT_HEADERS = ['타임스탬프', '성명', '생년월일', '성별', '연락처', '수강료 면제 사유', '개인정보 동의', '월요일', '화요일', '수요일', '목요일', '금요일', '학년', '특강'];
+const LEARN_GRADES = ['미취학', '1', '2', '3', '4', '5', '6', '중1', '중2', '중3'];
 
 // 셔틀버스 (GitHub Pages + Firebase). 운행 현황은 승객 화면과 같은 공개 경로(publicLiveStatus)를 화면에서 바로 읽음
 const SHUTTLE = {
@@ -1025,6 +1032,39 @@ function saveRoomHours(start, end) {
 // Reservations 열: 0 예약번호, 2 기관, 3 담당자, 4 연락처, 5 운전자, 10 시작, 11 종료, 12 목적, 14 목적지, 20 상태
 // =================================================================
 
+// 복지관 앞 시내버스 도착 계산 (정류장 스프레드시트의 '복지관도착계산' 탭)
+const BUS_ARRIVAL = {
+  SHEET_ID: '1SXeX2gTf3gPm_41YDfI_cAQxLrHNGCBXpBqBPw0-52Q',
+  TAB: '복지관도착계산',
+  STALE_SEC: 300        // 계산 시각이 5분 넘게 지났으면 계산이 멈춘 것으로 봄
+};
+
+function getBusArrivals() {
+  requireUser_();
+  if (!BUS_ARRIVAL.SHEET_ID || BUS_ARRIVAL.SHEET_ID.indexOf('여기에') === 0) {
+    return { ready: false, message: 'Code.gs 의 BUS_ARRIVAL.SHEET_ID 에 정류장 스프레드시트 ID 를 넣어 주세요.' };
+  }
+  let sh;
+  try {
+    sh = SpreadsheetApp.openById(BUS_ARRIVAL.SHEET_ID).getSheetByName(BUS_ARRIVAL.TAB);
+  } catch (e) {
+    return { ready: false, message: '버스 계산 시트를 열 수 없습니다. 이 계정에 시트 공유를 확인해 주세요.' };
+  }
+  if (!sh || sh.getLastRow() < 2) return { ready: true, rows: [], checkedAt: '', stale: true };
+
+  const values = sh.getRange(2, 1, sh.getLastRow() - 1, 8).getDisplayValues();
+  const checkedAt = String(values[0][7] || '').trim(); // 계산시각 HH:mm:ss
+  const toSec = s => { const m = s.match(/^(\d{1,2}):(\d{2}):(\d{2})$/); return m ? (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) : null; };
+  const calcSec = toSec(checkedAt);
+  const nowSec = toSec(Utilities.formatDate(new Date(), 'Asia/Seoul', 'HH:mm:ss'));
+  const age = calcSec === null || nowSec === null ? null : (nowSec - calcSec + 86400) % 86400;
+  const rows = values.filter(r => String(r[0]).trim() !== '').map(r => ({
+    target: String(r[0]).trim(), bus: String(r[1]).trim(), code: String(r[2]).trim(),
+    stop: String(r[3]).trim(), left: Number(r[4]), minutes: String(r[5]).trim(), status: String(r[6]).trim()
+  }));
+  return { ready: true, rows: rows, checkedAt: checkedAt, stale: age === null || age > BUS_ARRIVAL.STALE_SEC };
+}
+
 const TRUCK_DAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
 function truckTime_(d) {
@@ -1075,6 +1115,9 @@ function getTruckSummary() {
     .sort((a, b) => (a.start || 0) - (b.start || 0)).map(view);
   const upcoming = items.filter(x => x.status === '승인' && x.end && x.end >= now)
     .sort((a, b) => (a.start || 0) - (b.start || 0)).slice(0, 10).map(view);
+  // 지금 사용 중인 차량 (기관, 시작일·종료일) — 처리할 일 띠에 표시
+  const inUse = items.filter(x => x.status === '승인' && x.start && x.end && x.start <= now && now <= x.end)
+    .map(x => ({ agency: x.agency, from: fmt_(x.start, 'MM/dd'), to: fmt_(x.end, 'MM/dd') }));
 
   let restricted = 0;
   const agencies = ss.getSheetByName('Agencies');
@@ -1083,7 +1126,7 @@ function getTruckSummary() {
       .filter(r => String(r[0]).indexOf('제한') !== -1).length;
   }
 
-  return { ready: true, checkedAt: fmt_(now, 'yyyy-MM-dd HH:mm'), counts: counts, todo: todo, upcoming: upcoming, restricted: restricted };
+  return { ready: true, checkedAt: fmt_(now, 'yyyy-MM-dd HH:mm'), counts: counts, todo: todo, upcoming: upcoming, inUse: inUse, restricted: restricted };
 }
 
 // =================================================================
@@ -1113,6 +1156,7 @@ function listLearnTerms_() {
     infoId: get(r, '강좌정보시트ID'),
     respTab: get(r, '신청탭') || 'Form Responses 1',
     courseTab: get(r, '강좌탭'),
+    group: ['성인', '아동'].indexOf(get(r, '대상')) !== -1 ? get(r, '대상') : '어르신',
     active: get(r, '사용').toUpperCase() === 'Y'
   }));
 }
@@ -1128,7 +1172,11 @@ function getLearnTerm_(termId) {
 
 function listLearnTerms() {
   requireUser_();
-  return listLearnTerms_().map(t => ({ id: t.id, name: t.name, active: t.active }));
+  return listLearnTerms_().map(t => ({
+    id: t.id, name: t.name, group: t.group, active: t.active,
+    url: LEARN_APP_URL + '?term=' + encodeURIComponent(t.id),
+    statusUrl: LEARN_APP_URL + '?page=status&term=' + encodeURIComponent(t.id)
+  }));
 }
 
 function learnForm_(t) {
@@ -1174,6 +1222,7 @@ function learnCourses_(info, t) {
   if (!sheet) throw new Error("배움터 강좌정보 탭을 찾을 수 없습니다. (" + t.courseTab + ")");
   const data = sheet.getDataRange().getDisplayValues();
   const qIdx = data[0].indexOf('정원') !== -1 ? data[0].indexOf('정원') : 4;
+  const nIdx = data[0].findIndex(h => String(h).trim() === '안내사항');
   return data.slice(1)
     .filter(r => String(r[0]).trim() !== '')
     .map(r => {
@@ -1181,11 +1230,12 @@ function learnCourses_(info, t) {
       return {
         name: parts[0].trim(),
         display: String(r[0]).trim(),
-        day: String(r[1] || '').replace('요일', '').trim(),
+        day: learnWeekdays_(r[1]).join(', '),
         start: String(r[2] || '').trim(),
         end: String(r[3] || '').trim(),
         quota: parseInt(r[qIdx], 10) || 20,
-        fee: parseInt(String(parts[parts.length - 1] || '0').replace(/[^0-9]/g, ''), 10) || 0
+        fee: parseInt(String(parts[parts.length - 1] || '0').replace(/[^0-9]/g, ''), 10) || 0,
+        notice: nIdx === -1 ? '' : String(r[nIdx] || '').trim()
       };
     });
 }
@@ -1205,7 +1255,7 @@ function learnApplicants_(form, t) {
   const iPhone = find(x => x.indexOf('연락처') !== -1);
   const iBenefit = find(x => x.indexOf('면제') !== -1 || x.indexOf('수강료') !== -1);
   const courseCols = [];
-  h.forEach((x, i) => { if (x.indexOf('요일') !== -1 && x.indexOf('면제') === -1 && x.indexOf('수강료') === -1) courseCols.push(i); });
+  h.forEach((x, i) => { if ((x.indexOf('요일') !== -1 || x.indexOf('특강') !== -1) && x.indexOf('면제') === -1 && x.indexOf('수강료') === -1) courseCols.push(i); });
 
   const list = [];
   for (let i = 1; i < disp.length; i++) {
@@ -1254,7 +1304,7 @@ function learnSchedule_(info) {
     phase: phase,
     start: text(start), end: text(end), result: text(result),
     startInput: input(start), endInput: input(end), resultInput: input(result),
-    appUrl: config ? String(config.getRange('D2').getValue()).trim() : ''
+    appUrl: LEARN_APP_URL
   };
 }
 
@@ -1321,7 +1371,7 @@ function getLearnStatus(termId) {
       infoUrl: 'https://docs.google.com/spreadsheets/d/' + t.infoId + '/edit'
     },
     schedule: learnSchedule_(info),
-    actual: apps.length,
+    actual: new Set(apps.map(a => learnNormName_(a.name) + '_' + learnNormDob_(a.dob) + '_' + String(a.phone).replace(/[^0-9]/g, ''))).size,
     enrollment: enrollment,
     gender: gender,
     ages: ages,
@@ -1335,9 +1385,57 @@ function getLearnStatus(termId) {
 function getLearnApplicants(termId) {
   requireUser_();
   const t = getLearnTerm_(termId);
-  return learnApplicants_(learnForm_(t), t)
-    .map(a => ({ row: a.row, date: a.date, name: a.name, dob: a.dob, gender: a.gender, phone: a.phone, benefit: a.benefit, courses: a.courses }))
+  const form = learnForm_(t);
+  const active = learnApplicants_(form, t)
+    .map(a => ({ row: a.row, date: a.date, name: a.name, dob: a.dob, gender: a.gender, phone: a.phone, benefit: a.benefit, courses: a.courses, cancelled: false }))
     .reverse();
+  // 취소한 사람은 뒤에 "취소" 표시로 함께 보여 줌 (백업대장의 취소 기록 기준, 최근 취소가 위)
+  return active.concat(learnCancelledList_(form, t).reverse());
+}
+
+// 백업대장에서 취소 기록을 명단 형식으로 읽기
+function learnCancelledList_(form, t) {
+  const bk = form.getSheetByName(LEARN_BACKUP_SHEET);
+  if (!bk || bk.getLastRow() < 2) return [];
+  const data = bk.getDataRange().getDisplayValues();
+  const h = data[0].slice(2).map(x => String(x).trim());
+  const find = test => h.findIndex(test);
+  const iName = find(x => x.indexOf('성명') !== -1);
+  const iDob = find(x => x.indexOf('생년월일') !== -1);
+  const iGender = find(x => x.indexOf('성별') !== -1);
+  const iPhone = find(x => x.indexOf('연락처') !== -1);
+  const iBenefit = find(x => x.indexOf('면제') !== -1 || x.indexOf('수강료') !== -1);
+  const courseCols = [];
+  h.forEach((x, i) => { if ((x.indexOf('요일') !== -1 || x.indexOf('특강') !== -1) && x.indexOf('면제') === -1 && x.indexOf('수강료') === -1) courseCols.push(i); });
+  const out = [];
+  for (let i = 1; i < data.length; i++) {
+    const type = String(data[i][1] || '');
+    if (type.indexOf('취소') === -1) continue;
+    const r = data[i].slice(2);
+    const name = iName === -1 ? '' : String(r[iName]).trim();
+    if (!name) continue;
+    const courses = [];
+    courseCols.forEach(c => {
+      String(r[c] || '').split(', ').forEach(item => {
+        const cn = learnCourseName_(item);
+        if (cn && courses.indexOf(cn) === -1) courses.push(cn);
+      });
+    });
+    out.push({
+      row: null,
+      cancelled: true,
+      cancelAt: String(data[i][0] || ''),
+      cancelType: type,
+      date: String(r[0] || ''),
+      name: name,
+      dob: iDob === -1 ? '' : String(r[iDob]).trim(),
+      gender: iGender === -1 ? '' : String(r[iGender]).trim(),
+      phone: iPhone === -1 ? '' : String(r[iPhone]).trim(),
+      benefit: iBenefit === -1 ? '' : String(r[iBenefit]).trim(),
+      courses: courses
+    });
+  }
+  return out;
 }
 
 // 지우기 전에 배움터 접수 시스템과 같은 백업대장 탭에 그대로 옮겨 적음
@@ -1349,7 +1447,60 @@ function learnBackupRow_(sheet, row, type) {
     backup = ss.insertSheet(LEARN_BACKUP_SHEET);
     backup.appendRow(['백업일시', '변경구분'].concat(sheet.getRange(1, 1, 1, lastCol).getDisplayValues()[0]));
   }
-  backup.appendRow([fmt_(new Date(), 'yyyy-MM-dd HH:mm:ss'), type].concat(sheet.getRange(row, 1, 1, lastCol).getDisplayValues()[0]));
+  backup.appendRow([fmt_(new Date(), 'yyyy-MM-dd HH:mm:ss'), type].concat(sheet.getRange(row, 1, 1, lastCol).getValues()[0]));
+}
+
+// 신청 한 건에서 강좌 한 개만 취소 (나머지 강좌는 유지). 강좌가 하나도 안 남으면 그 행을 지움
+function cancelLearnCourse(row, courseName, name, dob, termId) {
+  requireUser_();
+  return withLock_(() => {
+    const t = getLearnTerm_(termId);
+    const form = learnForm_(t);
+    const sheet = form.getSheetByName(t.respTab);
+    const target = learnApplicants_(form, t).find(a => a.row === Number(row));
+    if (!target || learnNormName_(target.name) !== learnNormName_(name) || learnNormDob_(target.dob) !== learnNormDob_(dob)) {
+      throw new Error('그 사이에 명단이 바뀌었습니다. 새로고침 후 다시 시도해 주세요.');
+    }
+    const cname = String(courseName || '').trim();
+    if (target.courses.indexOf(cname) === -1) throw new Error('이 신청에 해당 강좌가 없습니다.');
+
+    const lastCol = sheet.getLastColumn();
+    const hdrs = sheet.getRange(1, 1, 1, lastCol).getDisplayValues()[0].map(x => String(x).trim());
+    const vals = sheet.getRange(row, 1, 1, lastCol).getValues()[0];
+    const colIdx = [];
+    hdrs.forEach((h, i) => {
+      if ((h.indexOf('요일') !== -1 || h.indexOf('특강') !== -1) && h.indexOf('면제') === -1 && h.indexOf('수강료') === -1) colIdx.push(i);
+    });
+    const backupRow = vals.slice(), newRow = vals.slice();
+    let remain = 0;
+    colIdx.forEach(i => {
+      const items = String(vals[i] || '').split(', ').map(x => x.trim()).filter(Boolean);
+      const mine = items.filter(x => learnCourseName_(x) === cname);
+      const rest = items.filter(x => learnCourseName_(x) !== cname);
+      backupRow[i] = mine.join(', ');
+      newRow[i] = rest.join(', ');
+      remain += rest.length;
+    });
+
+    // 백업: 취소한 강좌만 담긴 행을 남김 (취소 기록으로 순번·대기 계산에 쓰임)
+    const ss = sheet.getParent();
+    let backup = ss.getSheetByName(LEARN_BACKUP_SHEET);
+    if (!backup) {
+      backup = ss.insertSheet(LEARN_BACKUP_SHEET);
+      backup.appendRow(['백업일시', '변경구분'].concat(hdrs));
+    }
+    backup.appendRow([fmt_(new Date(), 'yyyy-MM-dd HH:mm:ss'), '관리자강좌취소(대시보드) ' + cname].concat(backupRow));
+
+    if (remain === 0) {
+      sheet.deleteRow(target.row);
+    } else {
+      colIdx.forEach(i => {
+        if (newRow[i] !== String(vals[i] || '')) sheet.getRange(target.row, i + 1).setValue(newRow[i]);
+      });
+    }
+    log_('배움터 강좌 취소', t.name + ' / ' + target.name + ' (' + target.dob + ') ' + cname);
+    return getLearnApplicants(t.id);
+  });
 }
 
 function cancelLearnApplicant(row, name, dob, termId) {
@@ -1378,6 +1529,7 @@ function learnCourseApplicants_(form, course, t) {
 function getLotteryCourses(termId) {
   requireUser_();
   const t = getLearnTerm_(termId);
+  if (learnModeOf_(t) === '선착순') return [];
   const form = learnForm_(t);
   const apps = learnApplicants_(form, t);
   const sheetNames = form.getSheets().map(s => s.getName());
@@ -1447,7 +1599,18 @@ function getLearnWinners(termId) {
   const t = getLearnTerm_(termId);
   const form = learnForm_(t);
   const feeOf = {};
-  learnCourses_(learnInfo_(t), t).forEach(c => { feeOf[c.name] = c.fee; });
+  const noticeOf = {};
+  learnCourses_(learnInfo_(t), t).forEach(c => { feeOf[c.name] = c.fee; noticeOf[c.name] = c.notice; });
+  // 안내 확인 기록 (신청 시트의 '안내확인' 탭: 확인시각, 성명, 생년월일, 연락처, 강좌)
+  const ackMap = {};
+  const ackSh = form.getSheetByName('안내확인');
+  if (ackSh && ackSh.getLastRow() > 1) {
+    ackSh.getDataRange().getValues().slice(1).forEach(r => {
+      const k = learnNormName_(r[1]) + '_' + learnNormDob_(r[2]) + '_' + String(r[3]).replace(/[^0-9]/g, '');
+      if (!ackMap[k]) ackMap[k] = {};
+      ackMap[k][String(r[4]).trim()] = true;
+    });
+  }
   const results = {};
   form.getSheets().forEach(s => {
     if (s.getName().indexOf('결과_') === 0) results[s.getName().replace('결과_', '').trim()] = s.getDataRange().getValues();
@@ -1456,7 +1619,7 @@ function getLearnWinners(termId) {
   const people = {};
   learnApplicants_(form, t).forEach(a => {
     const key = learnNormName_(a.name) + '_' + learnNormDob_(a.dob) + '_' + String(a.phone).replace(/[^0-9]/g, '');
-    if (!people[key]) people[key] = { name: a.name, dob: a.dob, phone: a.phone, benefit: a.benefit, passed: [], waiting: [], fee: 0 };
+    if (!people[key]) people[key] = { key: key, name: a.name, dob: a.dob, phone: a.phone, benefit: a.benefit, passed: [], waiting: [], fee: 0 };
     const p = people[key];
     a.courses.forEach(cn => {
       // 결과 탭이 없으면 정원 안이라 추첨 없이 합격, 있는데 명단에 없으면 탈락
@@ -1478,7 +1641,11 @@ function getLearnWinners(termId) {
 
   const list = Object.keys(people).map(k => people[k]).map(p => {
     const exempt = learnIsExempt_(p.benefit);
-    return { name: p.name, dob: p.dob, phone: p.phone, benefit: exempt ? p.benefit : '', passed: p.passed, waiting: p.waiting, originalFee: p.fee, fee: exempt ? 0 : p.fee };
+    // 안내사항이 있는 합격 강좌 중 아직 확인하지 않은 강좌
+    const acked = ackMap[p.key] || {};
+    const ackNeeded = p.passed.filter(cn => noticeOf[cn]);
+    const ackMissing = ackNeeded.filter(cn => !acked[cn]);
+    return { name: p.name, dob: p.dob, phone: p.phone, benefit: exempt ? p.benefit : '', passed: p.passed, waiting: p.waiting, originalFee: p.fee, fee: exempt ? 0 : p.fee, ackNeeded: ackNeeded, ackMissing: ackMissing };
   }).filter(p => p.passed.length || p.waiting.length)
     .sort((a, b) => a.name.localeCompare(b.name));
   const original = list.reduce((s, p) => s + p.originalFee, 0);
@@ -1569,6 +1736,380 @@ function createLearnFinalLists(termId) {
   sheet.autoResizeColumns(1, 7);
   log_('배움터 전체마감명단', t.name + ' / ' + (rows.length - 1) + '줄');
   return '★전체마감명단';
+}
+
+// ---------- 학기·과목·조건 설정 (대시보드에서 직접 관리) ----------
+
+function learnHHMM_(v) {
+  const m = String(v || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  return m ? String(parseInt(m[1], 10)).padStart(2, '0') + ':' + m[2] : '';
+}
+
+function learnCountApplicants_(t, courseName) {
+  return learnApplicants_(learnForm_(t), t).filter(a => a.courses.indexOf(courseName) !== -1).length;
+}
+
+function learnCourseSheet_(t) {
+  const sheet = learnInfo_(t).getSheetByName(t.courseTab);
+  if (!sheet) throw new Error("강좌정보 탭 '" + t.courseTab + "'을 찾을 수 없습니다.");
+  return sheet;
+}
+
+// 과목 입력값 검사 + 강좌정보 시트 한 행 모양으로 바꿈 (표시 형식: 강좌명 | 시간 | 수강료)
+// 날짜 문자열 목록 (yyyy-MM-dd)
+function learnDates_(text) {
+  const out = [];
+  String(text || '').split(/[,\n]/).forEach(x => {
+    const m = x.match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
+    if (m) out.push(m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0'));
+  });
+  return out;
+}
+
+// "월요일, 수요일" / "월,수" / ["월","수"] → ["월","수"] (월~금만)
+function learnWeekdays_(text) {
+  return String(text || '').split(/[,\/\s]+/)
+    .map(s => s.replace('요일', '').trim())
+    .filter((s, i, a) => ['월', '화', '수', '목', '금'].indexOf(s) !== -1 && a.indexOf(s) === i);
+}
+
+function learnCourseInput_(c) {
+  const name = String(c.name || '').trim();
+  const type = String(c.type || '').trim() === '특강' ? '특강' : '정규';
+  const dates = type === '특강' ? learnDates_(c.dates) : [];
+  const gradeMin = LEARN_GRADES.indexOf(String(c.gradeMin || '')) !== -1 ? String(c.gradeMin) : '';
+  const gradeMax = LEARN_GRADES.indexOf(String(c.gradeMax || '')) !== -1 ? String(c.gradeMax) : '';
+  const days = type === '특강' ? [] : learnWeekdays_(Array.isArray(c.days) ? c.days.join(',') : c.day);
+  const day = type === '특강' ? '특강' : days.join(', ');
+  const start = learnHHMM_(c.start), end = learnHHMM_(c.end);
+  const quota = parseInt(c.quota, 10);
+  const fee = parseInt(String(c.fee || '0').replace(/[^0-9]/g, ''), 10) || 0;
+  const room = String(c.room || '').trim();
+  if (!name) throw new Error('과목명을 입력해 주세요.');
+  if (name.indexOf('|') !== -1) throw new Error('과목명에는 | 기호를 쓸 수 없습니다.');
+  if (type === '정규' && days.length === 0) throw new Error('요일을 한 개 이상 골라 주세요.');
+  if (type === '특강' && dates.length === 0) throw new Error('특강 날짜를 yyyy-MM-dd 형식으로 한 개 이상 입력해 주세요. 예) 2027-03-03, 2027-03-05');
+  if (gradeMin && gradeMax && LEARN_GRADES.indexOf(gradeMin) > LEARN_GRADES.indexOf(gradeMax)) throw new Error('최소 학년이 최대 학년보다 높아요.');
+  if (!start || !end) throw new Error('시작·종료 시간을 HH:MM 형식으로 입력해 주세요. 예) 10:00');
+  if (start >= end) throw new Error('종료 시간은 시작 시간보다 늦어야 합니다.');
+  if (!(quota > 0)) throw new Error('정원은 1명 이상이어야 합니다.');
+  const feeText = String(fee).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원';
+  return { name: name, day: day, days: days, type: type, dates: dates, gradeMin: gradeMin, gradeMax: gradeMax,
+    start: start, end: end, quota: quota, fee: fee, room: room,
+    display: name + ' | ' + start + '~' + end + ' | ' + feeText };
+}
+
+// 강좌정보 탭의 '안내사항' 열 번호(1부터). 없으면 맨 뒤에 머리글을 만들어 줌
+function learnNoticeCol_(sheet) {
+  const lastCol = Math.max(sheet.getLastColumn(), 1);
+  const headers = sheet.getRange(1, 1, 1, lastCol).getDisplayValues()[0].map(h => String(h).trim());
+  let idx = headers.indexOf('안내사항');
+  if (idx === -1) {
+    idx = headers.length;
+    sheet.getRange(1, idx + 1).setValue('안내사항');
+  }
+  return idx + 1;
+}
+
+function learnCourseRowsAdmin_(t) {
+  const data = learnCourseSheet_(t).getDataRange().getDisplayValues();
+  const nIdx = data[0].findIndex(h => String(h).trim() === '안내사항');
+  return data.slice(1).map((r, i) => {
+    const raw = String(r[0] || '').trim();
+    const parts = raw.split('|');
+    return {
+      row: i + 2,
+      notice: nIdx === -1 ? '' : String(r[nIdx] || '').trim(),
+      display: raw,
+      name: parts[0].trim(),
+      type: String(r[6] || '').trim() === '특강' ? '특강' : '정규',
+      day: String(r[6] || '').trim() === '특강' ? '특강' : learnWeekdays_(r[1]).join(', '),
+      days: String(r[6] || '').trim() === '특강' ? [] : learnWeekdays_(r[1]),
+      dates: learnDates_(r[9]),
+      gradeMin: String(r[7] || '').trim(),
+      gradeMax: String(r[8] || '').trim(),
+      start: String(r[2] || '').trim(),
+      end: String(r[3] || '').trim(),
+      quota: parseInt(r[4], 10) || 0,
+      room: String(r[5] || '').trim(),
+      fee: parts.length > 1 ? (parseInt(parts[parts.length - 1].replace(/[^0-9]/g, ''), 10) || 0) : 0
+    };
+  }).filter(c => c.name);
+}
+
+function getLearnCourseList(termId) {
+  requireUser_();
+  const t = getLearnTerm_(termId);
+  const apps = learnApplicants_(learnForm_(t), t);
+  return learnCourseRowsAdmin_(t).map(c => {
+    c.count = apps.filter(a => a.courses.indexOf(c.name) !== -1).length;
+    return c;
+  });
+}
+
+// row 가 없으면 추가, 있으면 그 행 수정
+function saveLearnCourse(termId, c, row) {
+  requireUser_();
+  return withLock_(() => {
+    const t = getLearnTerm_(termId);
+    const v = learnCourseInput_(c);
+    const sheet = learnCourseSheet_(t);
+    const existing = learnCourseRowsAdmin_(t);
+    if (existing.some(x => x.name === v.name && x.row !== Number(row))) throw new Error('같은 이름의 강좌가 이미 있습니다.');
+    const values = v.type === '특강'
+      ? [v.display, '특강', "'" + v.start, "'" + v.end, v.quota, v.room, '특강', v.gradeMin, v.gradeMax, v.dates.join(', ')]
+      : [v.display, v.days.map(d => d + '요일').join(', '), "'" + v.start, "'" + v.end, v.quota, v.room, '정규', v.gradeMin, v.gradeMax, ''];
+    if (row) {
+      const old = existing.find(x => x.row === Number(row));
+      if (!old) throw new Error('수정할 강좌를 찾을 수 없습니다. 새로고침 후 다시 시도해 주세요.');
+      if (old.name !== v.name && learnCountApplicants_(t, old.name) > 0) {
+        throw new Error('신청자가 있는 강좌는 과목명을 바꿀 수 없습니다. (신청 기록과 맞지 않게 됩니다)');
+      }
+      sheet.getRange(Number(row), 1, 1, values.length).setValues([values]);
+      learnSetNotice_(sheet, Number(row), c.notice);
+      log_('배움터 과목 수정', t.name + ' / ' + v.display);
+    } else {
+      sheet.appendRow(values);
+      learnSetNotice_(sheet, sheet.getLastRow(), c.notice);
+      log_('배움터 과목 추가', t.name + ' / ' + v.display);
+    }
+    return getLearnCourseList(t.id);
+  });
+}
+
+// 안내사항 칸 저장 (수식으로 해석되지 않도록 = + - @ 로 시작하면 앞에 ' 를 붙임)
+function learnSetNotice_(sheet, row, notice) {
+  const text = String(notice || '').trim();
+  sheet.getRange(row, learnNoticeCol_(sheet)).setValue(/^[=+\-@]/.test(text) ? "'" + text : text);
+}
+
+function deleteLearnCourse(termId, row) {
+  requireUser_();
+  return withLock_(() => {
+    const t = getLearnTerm_(termId);
+    const old = learnCourseRowsAdmin_(t).find(x => x.row === Number(row));
+    if (!old) throw new Error('삭제할 강좌를 찾을 수 없습니다. 새로고침 후 다시 시도해 주세요.');
+    if (learnCountApplicants_(t, old.name) > 0) throw new Error('신청자가 있는 강좌는 삭제할 수 없습니다.');
+    learnCourseSheet_(t).deleteRow(old.row);
+    log_('배움터 과목 삭제', t.name + ' / ' + old.name);
+    return getLearnCourseList(t.id);
+  });
+}
+
+// 중복 신청 제한: 한 줄이 한 묶음, 묶음 안 강좌명은 、 (또는 ,) 로 구분
+function getLearnRestrictions(termId) {
+  requireUser_();
+  const sheet = learnInfo_(getLearnTerm_(termId)).getSheetByName(LEARN_RESTRICT_TAB);
+  if (!sheet) return '';
+  return sheet.getDataRange().getDisplayValues()
+    .map(r => r.filter(x => String(x).trim() !== '').map(x => String(x).trim()).join('、'))
+    .filter(line => line !== '')
+    .join('\n');
+}
+
+function saveLearnRestrictions(termId, text) {
+  requireUser_();
+  return withLock_(() => {
+    const t = getLearnTerm_(termId);
+    const groups = String(text || '').split('\n')
+      .map(line => line.split(/[、,]/).map(x => x.trim()).filter(x => x !== ''))
+      .filter(g => g.length > 1);
+    const info = learnInfo_(t);
+    const sheet = info.getSheetByName(LEARN_RESTRICT_TAB) || info.insertSheet(LEARN_RESTRICT_TAB);
+    sheet.clearContents();
+    if (groups.length) {
+      const width = Math.max.apply(null, groups.map(g => g.length));
+      const rows = groups.map(g => { const r = g.slice(); while (r.length < width) r.push(''); return r; });
+      sheet.getRange(1, 1, rows.length, width).setValues(rows);
+    }
+    log_('배움터 중복 제한 저장', t.name + ' / ' + groups.length + '그룹');
+    return groups.length;
+  });
+}
+
+// 노인일자리 참여자: 한 줄에 '성명,생년월일,사업,활동시작,활동종료'
+function getLearnJobCount(termId) {
+  requireUser_();
+  const t = getLearnTerm_(termId);
+  const sheet = learnInfo_(t).getSheetByName(t.jobTab);
+  if (!sheet) return 0;
+  return Math.max(0, sheet.getLastRow() - 1);
+}
+
+function saveLearnJobList(termId, text) {
+  requireUser_();
+  return withLock_(() => {
+    const t = getLearnTerm_(termId);
+    const rows = String(text || '').split('\n').map(l => l.trim()).filter(l => l !== '').map((line, i) => {
+      const p = line.split(',').map(x => x.trim());
+      const dob = (p[1] || '').replace(/[^0-9]/g, '').slice(-6);
+      const start = learnHHMM_(p[3]), end = learnHHMM_(p[4]);
+      if (!p[0] || dob.length !== 6 || !start || !end) {
+        throw new Error('"' + line + '" 형식이 맞지 않습니다. 성명,생년월일,사업,활동시작,활동종료 (예: 홍길동,500101,노인일자리A,09:00,13:00)');
+      }
+      return [i + 1, p[0], "'" + dob, p[2] || '', "'" + start, "'" + end];
+    });
+    const info = learnInfo_(t);
+    const sheet = info.getSheetByName(t.jobTab) || info.insertSheet(t.jobTab);
+    sheet.clearContents();
+    sheet.getRange(1, 1, 1, LEARN_JOB_HEADERS.length).setValues([LEARN_JOB_HEADERS]).setFontWeight('bold');
+    if (rows.length) sheet.getRange(2, 1, rows.length, LEARN_JOB_HEADERS.length).setValues(rows);
+    log_('배움터 참여자 명단 저장', t.name + ' / ' + rows.length + '명');
+    return rows.length;
+  });
+}
+
+// 사용 중 학기 바꾸기: 선택한 학기만 Y, 나머지는 N
+function setLearnActiveTerm(termId) {
+  requireUser_();
+  return withLock_(() => {
+    const reg = SpreadsheetApp.openById(LEARN_REGISTRY_ID).getSheetByName(LEARN_REGISTRY_TAB);
+    const values = reg.getDataRange().getValues();
+    const h = values[0].map(x => String(x).trim());
+    const iId = h.indexOf('학기ID'), iUse = h.indexOf('사용');
+    if (iId === -1 || iUse === -1) throw new Error("학기목록 탭에 '학기ID' 또는 '사용' 열이 없습니다.");
+    const target = String(termId || '').trim();
+    let found = false;
+    for (let i = 1; i < values.length; i++) {
+      const id = String(values[i][iId]).trim();
+      if (!id) continue;
+      if (id === target) {
+        reg.getRange(i + 1, iUse + 1).setValue('Y');
+        found = true;
+      } else if (String(values[i][iUse]).trim().toUpperCase() === 'Y') {
+        reg.getRange(i + 1, iUse + 1).setValue('N');
+      }
+    }
+    if (!found) throw new Error('학기를 찾을 수 없습니다.');
+    log_('배움터 사용 학기 변경', target);
+    return listLearnTerms();
+  });
+}
+
+// 새 학기: 신청 시트와 강좌정보 시트를 만들고 학기목록에 추가 (양식은 지금 사용 중인 학기에서 복사)
+function createLearnTerm(data) {
+  requireUser_();
+  return withLock_(() => {
+    const termId = String(data.termId || '').trim();
+    const name = String(data.name || '').trim();
+    const group = ['성인', '아동'].indexOf(data.group) !== -1 ? data.group : '어르신';
+    if (!/^[A-Za-z0-9_-]{4,20}$/.test(termId)) throw new Error('학기ID는 영문·숫자 4~20자로 입력해 주세요. 예) 2027H1');
+    if (!name) throw new Error('학기명을 입력해 주세요.');
+    const s = learnParseInput_(data.start), e = learnParseInput_(data.end), r = learnParseInput_(data.result);
+    if (!s || !e || !r) throw new Error('접수 시작, 마감, 결과 발표 일시를 모두 입력해 주세요.');
+    if (s >= e) throw new Error('마감은 접수 시작보다 늦어야 합니다.');
+    if (r < e) throw new Error('결과 발표는 마감 이후여야 합니다.');
+    if (listLearnTerms_().some(x => x.id === termId)) throw new Error('이미 있는 학기ID입니다.');
+
+    const base = getLearnTerm_();
+    const baseForm = learnForm_(base), baseInfo = learnInfo_(base);
+    const folder = DriveApp.getFileById(LEARN_REGISTRY_ID).getParents().next();
+
+    const formSs = SpreadsheetApp.create(name + ' - 신청');
+    const infoSs = SpreadsheetApp.create(name + ' - 강좌정보');
+    DriveApp.getFileById(formSs.getId()).moveTo(folder);
+    DriveApp.getFileById(infoSs.getId()).moveTo(folder);
+
+    // 신청 시트 헤더: 지금 학기와 같은 항목
+    let header = LEARN_FORM_DEFAULT_HEADERS;
+    const baseResp = baseForm.getSheetByName(base.respTab);
+    if (baseResp && baseResp.getLastColumn() > 0) {
+      header = baseResp.getRange(1, 1, 1, baseResp.getLastColumn()).getValues()[0];
+    }
+    // 아동 학기는 보호자 항목을 추가
+    if (group === '아동' && !header.some(x => String(x).indexOf('보호자') !== -1)) {
+      header = header.concat(['보호자 성함']);
+    }
+    ['학년', '특강'].forEach(name => {
+      if (!header.some(x => String(x).indexOf(name) !== -1)) header = header.concat([name]);
+    });
+    const respSheet = formSs.getSheets()[0].setName('Form Responses 1');
+    respSheet.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold');
+    respSheet.setFrozenRows(1);
+
+    // 강좌정보 시트: 강좌, 환경설정(일정 + 신청 화면 주소), 참여자, 중복 제한
+    const courseTab = '강좌정보_' + termId;
+    const jobTab = '참여자_' + termId;
+    const courseSheet = infoSs.getSheets()[0].setName(courseTab);
+    courseSheet.getRange(1, 1, 1, LEARN_COURSE_HEADERS.length).setValues([LEARN_COURSE_HEADERS]).setFontWeight('bold');
+    courseSheet.setFrozenRows(1);
+
+    const cfg = infoSs.insertSheet('환경설정');
+    cfg.getRange(1, 1, 1, 4).setValues([['접수시작', '접수마감', '결과발표', '신청화면주소']]).setFontWeight('bold');
+    cfg.getRange(2, 1, 1, 4).setValues([[s, e, r, learnSchedule_(baseInfo).appUrl]]);
+
+    infoSs.insertSheet(jobTab).getRange(1, 1, 1, LEARN_JOB_HEADERS.length).setValues([LEARN_JOB_HEADERS]).setFontWeight('bold');
+    infoSs.insertSheet(LEARN_RESTRICT_TAB);
+
+    // 학기목록에 한 행 추가 (사용은 N: 접수 시작 전에는 기본 주소가 바뀌지 않음)
+    const reg = SpreadsheetApp.openById(LEARN_REGISTRY_ID).getSheetByName(LEARN_REGISTRY_TAB);
+    const h = reg.getRange(1, 1, 1, reg.getLastColumn()).getValues()[0].map(x => String(x).trim());
+    if (h.indexOf('대상') === -1) {
+      reg.getRange(1, h.length + 1).setValue('대상').setFontWeight('bold');
+      h.push('대상');
+    }
+    const row = new Array(h.length).fill('');
+    const put = (k, v) => { const i = h.indexOf(k); if (i !== -1) row[i] = v; };
+    put('학기ID', termId);
+    put('학기명', name);
+    put('신청시트ID', formSs.getId());
+    put('강좌정보시트ID', infoSs.getId());
+    put('신청탭', 'Form Responses 1');
+    put('강좌탭', courseTab);
+    put('참여자탭', jobTab);
+    put('대상', group);
+    put('사용', 'N');
+    reg.appendRow(row);
+
+    log_('배움터 학기 생성', termId + ' ' + name);
+    return { termId: termId, formUrl: formSs.getUrl(), infoUrl: infoSs.getUrl() };
+  });
+}
+
+// 접수 방식: 환경설정 B7 이 '선착순'이면 선착순, 그 밖은 추첨
+function learnModeOf_(t) {
+  const sheet = learnInfo_(t).getSheetByName('환경설정');
+  const v = sheet ? String(sheet.getRange('B7').getDisplayValue() || '').trim() : '';
+  return v === '선착순' ? '선착순' : '추첨';
+}
+
+// ---------- 접수 결과 화면 안내 문구 (신청자가 조회할 때 보이는 수납기간·문의·추가 안내) ----------
+// 환경설정 탭 A4:A6 항목명, B4:B6 내용 (접수 웹앱 noticeOf_ 가 같은 칸을 읽음)
+function getLearnNotice(termId) {
+  requireUser_();
+  const t = getLearnTerm_(termId);
+  const sheet = learnInfo_(t).getSheetByName('환경설정');
+  const get = a1 => sheet ? String(sheet.getRange(a1).getDisplayValue() || '') : '';
+  return { period: get('B4'), contact: get('B5'), extra: get('B6'), mode: get('B7') === '선착순' ? '선착순' : '추첨',
+    ageMin: get('B8'), ageMax: get('B9'), maxCourses: get('B10'),
+    refMode: get('B14') || '접수', refDate: get('B13'), courseStart: get('B15'),
+    startDate: (function () { const v = sheet ? sheet.getRange('A2').getValue() : ''; return v instanceof Date ? Utilities.formatDate(v, 'GMT+9', 'yyyy-MM-dd') : ''; })(),
+    benefits: get('B11') || '해당없음\n기초생활수급자\n차상위계층\n국가유공자\n중증장애인',
+    waitAllowed: get('B12') !== 'N' };
+}
+
+function saveLearnNotice(termId, data) {
+  requireUser_();
+  return withLock_(() => {
+    const t = getLearnTerm_(termId);
+    const sheet = learnInfo_(t).getSheetByName('환경설정');
+    if (!sheet) throw new Error("강좌정보 시트에 '환경설정' 탭이 없습니다.");
+    const clean = v => String(v == null ? '' : v).replace(/\r/g, '').trim().slice(0, 500);
+    sheet.getRange('A4:A15').setValues([['수납기간'], ['문의'], ['추가 안내'], ['접수 방식'], ['나이 최소'], ['나이 최대'], ['최대 신청 과목 수'], ['수강료 면제 항목'], ['정원 초과 시 대기 허용'], ['나이 기준일(직접)'], ['나이 기준 방식'], ['과정 시작일']]);
+    const isD = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
+    const refMode = ['과정', '직접'].indexOf(data.refMode) !== -1 ? data.refMode : '접수';
+    const num = v => { const n = parseInt(v, 10); return isNaN(n) || n < 0 ? '' : String(n); };
+    const benefits = clean(data.benefits).split(/[,\n]/).map(x => x.trim()).filter(Boolean).join('\n');
+    sheet.getRange('B4:B15').setNumberFormat('@').setValues([
+      [clean(data.period)], [clean(data.contact)], [clean(data.extra)], [data.mode === '선착순' ? '선착순' : '추첨'],
+      [num(data.ageMin)], [num(data.ageMax)], [num(data.maxCourses)],
+      [benefits], [data.waitAllowed === false ? 'N' : 'Y'],
+      [isD(data.refDate)], [refMode], [isD(data.courseStart)]
+    ]);
+    SpreadsheetApp.flush();
+    log_('배움터 결과 안내 문구', t.name);
+    return getLearnNotice(t.id);
+  });
 }
 
 // 부서: 직장 정보(조직 정보)의 부서를 먼저 쓰고, 없으면 조직 단위(OU) 마지막 이름을 씀
@@ -1702,7 +2243,7 @@ function meetingTab_(name, headers) {
   return sheet;
 }
 
-function meetingSheet_() {
+function meetingRecordSheet_() {
   return meetingTab_(MEETING.SHEET_NAME, MEETING.HEADERS);
 }
 
@@ -1720,7 +2261,7 @@ function monthText_(v) {
 }
 
 function meetingRows_() {
-  const values = meetingSheet_().getDataRange().getValues();
+  const values = meetingRecordSheet_().getDataRange().getValues();
   return values.slice(1).map((v, i) => ({
     row: i + 2,
     month: monthText_(v[0]),
@@ -1743,7 +2284,7 @@ function writeMeetingRow_(sheet, row, values) {
 
 // 같은 회의월·구분·사업명·항목의 본인 줄을 찾아 고치고, 내용이 비면 지움
 function upsertMeetingItem_(month, kind, biz, item, text, email, name) {
-  const sheet = meetingSheet_();
+  const sheet = meetingRecordSheet_();
   const mine = meetingRows_().filter(r =>
     r.month === month && r.kind === kind && r.biz === biz && r.item === item && r.email === email)[0];
   if (!String(text || '').trim()) {
@@ -1871,6 +2412,149 @@ function exportMeetingMonth(month) {
   DriveApp.getFileById(ss.getId()).setSharing(DriveApp.Access.DOMAIN_WITH_LINK, DriveApp.Permission.VIEW);
   log_('월례회 내보내기', month);
   return ss.getUrl();
+}
+
+// ---------- 제출용 파일 (한글 .docx / 엑셀 .xlsx) ----------
+// 양식: 직원 월례회 표(부서명·구분·담당자·내용), 재단 주요업무실적·계획 표(제목·내용·비고)
+
+function buildMeetingData_(month) {
+  const rows = meetingRows_().filter(r => r.month === month);
+  const m = Number(month.split('-')[1]);
+  const prevM = m === 1 ? 12 : m - 1;
+  const staff = getStaffList().filter(s => s.team).map(s => {
+    const mine = rows.filter(r => r.kind === MEETING.STAFF && r.email === s.email);
+    const textOf = item => (mine.filter(r => r.item === item)[0] || {}).text || '';
+    return { name: s.name, result: textOf('결과'), plan: textOf('계획') };
+  });
+  // 재단: 사업별로 작성자 내용을 모아서 한 칸에 넣음
+  const groups = {};
+  rows.filter(r => r.kind === MEETING.FOUNDATION).forEach(r => {
+    groups[r.biz] = groups[r.biz] || { biz: r.biz, prev: [], next: [] };
+    if (r.item === '전월' && r.text) groups[r.biz].prev.push(r.name + ': ' + r.text);
+    if (r.item === '다음월' && r.text) groups[r.biz].next.push(r.name + ': ' + r.text);
+  });
+  const biz = Object.keys(groups).sort((a, b) => a.localeCompare(b, 'ko')).map(k => ({
+    biz: k, prev: groups[k].prev.join('\n'), next: groups[k].next.join('\n')
+  }));
+  const y = Number(month.split('-')[0]);
+  const prevY = m === 1 ? y - 1 : y;
+  return { y: y, m: m, prevY: prevY, prevM: prevM, staff: staff, biz: biz, team: STAFF.TEAM_NAME };
+}
+
+// 표 1: 전월 주요결과 (직원별), 표 2: 이번 달 주요계획 (직원별) - 각각 따로 나옴
+function resultTableValues_(d) {
+  const values = [['부서명', '담당자', '내용']];
+  d.staff.forEach((s, i) => values.push([i === 0 ? d.team : '', s.name, s.result]));
+  return values;
+}
+
+function planTableValues_(d) {
+  const values = [['부서명', '담당자', '내용']];
+  d.staff.forEach((s, i) => values.push([i === 0 ? d.team : '', s.name, s.plan]));
+  return values;
+}
+
+// 재단 표: 입력이 없어도 표가 보이도록 안내 줄을 넣음
+function bizTableValues_(list) {
+  const rows = list.map(b => [b.biz, b.text, '']);
+  if (!rows.length) rows.push(['(이번 달 입력 없음)', '', '']);
+  return [['제목', '내용', '비고']].concat(rows);
+}
+
+function buildMeetingDocx_(d) {
+  const doc = DocumentApp.create('월례회 자료 ' + d.y + '-' + d.m);
+  const body = doc.getBody();
+  const heading = (t, level) => body.appendParagraph(t).setHeading(level);
+  const table = values => {
+    const t = body.appendTable(values);
+    const header = t.getRow(0);
+    for (let i = 0; i < header.getNumCells(); i++) header.getCell(i).setBackgroundColor('#dfe6f0');
+    body.appendParagraph('');
+    return t;
+  };
+  heading('거제시종합사회복지관 ' + d.y + '년 ' + d.m + '월 직원 월례회', DocumentApp.ParagraphHeading.HEADING2);
+  heading(d.prevY + '년 ' + d.prevM + '월 주요결과 (전월 활동)', DocumentApp.ParagraphHeading.HEADING3);
+  table(resultTableValues_(d));
+  heading(d.y + '년 ' + d.m + '월 주요계획 (이번 달 계획)', DocumentApp.ParagraphHeading.HEADING3);
+  table(planTableValues_(d));
+  heading('거제시종합사회복지관 ' + d.prevY + '년 ' + d.prevM + '월 주요업무실적', DocumentApp.ParagraphHeading.HEADING2);
+  table(bizTableValues_(d.biz.map(b => ({ biz: b.biz, text: b.prev }))));
+  heading(d.y + '년 ' + d.m + '월 주요업무계획', DocumentApp.ParagraphHeading.HEADING2);
+  table(bizTableValues_(d.biz.map(b => ({ biz: b.biz, text: b.next }))));
+  doc.saveAndClose();
+  // 구글 문서를 한글(.docx) 형식으로 내보내는 주소를 직접 불러옴 (getAs 가 막히는 경우를 피함)
+  const res = UrlFetchApp.fetch('https://docs.google.com/document/d/' + doc.getId() + '/export?format=docx', {
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+    muteHttpExceptions: true
+  });
+  DriveApp.getFileById(doc.getId()).setTrashed(true);
+  if (res.getResponseCode() !== 200) throw new Error('한글 파일을 만들지 못했습니다. (HTTP ' + res.getResponseCode() + ')');
+  return res.getBlob();
+}
+
+// 시트 한 블록: 제목 한 줄, 표 (첫 열은 세로로 합침)
+function writeMeetingBlock_(sheet, startRow, title, values, mergeFirstCol) {
+  sheet.getRange(startRow, 1).setValue(title).setFontWeight('bold').setFontSize(13);
+  const top = startRow + 1;
+  const width = values[0].length;
+  const range = sheet.getRange(top, 1, values.length, width);
+  range.setNumberFormat('@').setValues(values).setWrap(true).setVerticalAlignment('top')
+    .setBorder(true, true, true, true, true, true);
+  sheet.getRange(top, 1, 1, width).setFontWeight('bold').setBackground('#dfe6f0').setHorizontalAlignment('center');
+  if (mergeFirstCol && values.length > 2) {
+    sheet.getRange(top + 1, 1, values.length - 1, 1).merge().setVerticalAlignment('middle').setHorizontalAlignment('center');
+  }
+  return top + values.length + 1;
+}
+
+function buildMeetingXlsx_(d) {
+  const ss = SpreadsheetApp.create('월례회 자료 ' + d.y + '-' + d.m);
+  const s1 = ss.getSheets()[0];
+  s1.setName('직원 월례회');
+  [120, 110, 520].forEach((w, i) => s1.setColumnWidth(i + 1, w));
+  s1.getRange(1, 1).setValue('거제시종합사회복지관 ' + d.y + '년 ' + d.m + '월 직원 월례회').setFontWeight('bold').setFontSize(14);
+  let row = writeMeetingBlock_(s1, 3, d.prevY + '년 ' + d.prevM + '월 주요결과 (전월 활동)', resultTableValues_(d), true);
+  writeMeetingBlock_(s1, row, d.y + '년 ' + d.m + '월 주요계획 (이번 달 계획)', planTableValues_(d), true);
+
+  const s2 = ss.insertSheet('재단 월례회');
+  [260, 520, 160].forEach((w, i) => s2.setColumnWidth(i + 1, w));
+  s2.getRange(1, 1).setValue('거제시종합사회복지관 재단 월례회 (' + d.y + '년 ' + d.m + '월)').setFontWeight('bold').setFontSize(14);
+  row = writeMeetingBlock_(s2, 3, '거제시종합사회복지관 ' + d.prevY + '년 ' + d.prevM + '월 주요업무실적',
+    bizTableValues_(d.biz.map(b => ({ biz: b.biz, text: b.prev }))), false);
+  writeMeetingBlock_(s2, row, d.y + '년 ' + d.m + '월 주요업무계획',
+    bizTableValues_(d.biz.map(b => ({ biz: b.biz, text: b.next }))), false);
+
+  // 두 탭의 내용을 모두 저장한 뒤에 내보내야 빠지지 않음
+  SpreadsheetApp.flush();
+  // 구글 시트를 엑셀 형식으로 내보내는 주소를 직접 불러옴 (getAs 는 엑셀 변환을 지원하지 않음)
+  const res = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + ss.getId() + '/export?format=xlsx', {
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+    muteHttpExceptions: true
+  });
+  DriveApp.getFileById(ss.getId()).setTrashed(true);
+  if (res.getResponseCode() !== 200) throw new Error('엑셀 파일을 만들지 못했습니다. (HTTP ' + res.getResponseCode() + ')');
+  return res.getBlob();
+}
+
+// 편집기에서 한 번 실행하면 '문서' 권한 승인 창이 뜸 (한글 파일 만들기에 필요)
+function authorizeDocs() {
+  const doc = DocumentApp.create('권한 확인용 (삭제해도 됨)');
+  DriveApp.getFileById(doc.getId()).setTrashed(true);
+  return '문서 권한이 확인되었습니다.';
+}
+
+// 화면에서 받을 파일 (base64). format 은 'docx' 또는 'xlsx'
+function meetingDocumentFile(month, format) {
+  requireUser_();
+  checkMonth_(month);
+  const d = buildMeetingData_(month);
+  const blob = format === 'xlsx' ? buildMeetingXlsx_(d) : buildMeetingDocx_(d);
+  log_('월례회 파일 받기', month + ' ' + format);
+  return {
+    name: '월례회 자료 ' + month + '.' + (format === 'xlsx' ? 'xlsx' : 'docx'),
+    mime: blob.getContentType(),
+    data: Utilities.base64Encode(blob.getBytes())
+  };
 }
 
 function writeExportTable_(sheet, rows) {
@@ -2285,7 +2969,7 @@ function getBusinessBoard(month) {
 // =====================================================================
 
 const SHUTTLE_ALERT = {
-  STALE_MS: 10 * 60 * 1000,      // 위치 미수신 기준 (대시보드 표시 기준과 같음)
+  STALE_MS: 3 * 60 * 1000,       // 위치 미수신 기준 (운행 중 빠르게 알리려고 3분)
   APP_STALE_MS: 90 * 1000,       // 기사 앱 응답 없음 기준
   REMIND_MS: 30 * 60 * 1000,     // 같은 문제는 이 간격마다 한 번씩만 다시 알림
   HOUR_FROM: 6,                  // 운행 시간대 (KST). 이 밖에는 알리지 않음
@@ -2294,9 +2978,19 @@ const SHUTTLE_ALERT = {
   EMAILS_KEY: 'SHUTTLE_ALERT_EMAILS'
 };
 
+// 일시적인 네트워크 오류는 몇 번 다시 시도하고, 끝내 실패하면 null을 돌려줌 (예외로 알림 전체가 멈추지 않도록)
 function fetchFirebaseJson_(path) {
-  const res = UrlFetchApp.fetch(SHUTTLE.FIREBASE_URL + '/' + path + '.json', { muteHttpExceptions: true });
-  return res.getResponseCode() === 200 ? JSON.parse(res.getContentText() || 'null') : null;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const res = UrlFetchApp.fetch(SHUTTLE.FIREBASE_URL + '/' + path + '.json', { muteHttpExceptions: true });
+      if (res.getResponseCode() === 200) return JSON.parse(res.getContentText() || 'null');
+      Logger.log('[셔틀 알림] ' + path + ' 응답 코드 ' + res.getResponseCode() + ' (' + (i + 1) + '/3)');
+    } catch (e) {
+      Logger.log('[셔틀 알림] ' + path + ' 읽기 실패 (' + (i + 1) + '/3): ' + e);
+    }
+    Utilities.sleep(2000);
+  }
+  return null;
 }
 
 // 지금 운행 상황과 문제 목록. 지연 알림과 홈 화면이 같은 기준을 씀
@@ -2361,7 +3055,14 @@ function getShuttleSummary() {
 // 같은 문제는 REMIND_MS 간격으로만 다시 알리고, 해결된 문제는 기록에서 지움 (해결 후 재발하면 바로 알림)
 function sendShuttleAlerts_(problems, now) {
   const props = PropertiesService.getScriptProperties();
-  const state = JSON.parse(props.getProperty(SHUTTLE_ALERT.STATE_KEY) || '{}');
+  // 기록 값이 깨져 있어도(예: 주소가 잘못 들어간 경우) 알림이 멈추지 않도록 빈 기록으로 다시 시작
+  let state = {};
+  try {
+    const parsed = JSON.parse(props.getProperty(SHUTTLE_ALERT.STATE_KEY) || '{}');
+    if (parsed && typeof parsed === 'object') state = parsed;
+  } catch (e) {
+    Logger.log('[셔틀 알림] 기록 값을 읽을 수 없어 초기화합니다: ' + e);
+  }
   const current = {};
   problems.forEach(p => { current[p.key] = true; });
   Object.keys(state).forEach(key => { if (!current[key]) delete state[key]; });
@@ -2383,13 +3084,22 @@ function sendShuttleAlerts_(problems, now) {
   props.setProperty(SHUTTLE_ALERT.STATE_KEY, JSON.stringify(state));
 }
 
-// 편집기에서 한 번 실행: 5분마다 checkShuttleAlerts 를 돌리는 트리거를 만듦 (이미 있으면 다시 만들어 중복 방지)
+// 편집기에서 한 번 실행: 1분마다 checkShuttleAlerts 를 돌리는 트리거를 만듦 (이미 있으면 다시 만들어 중복 방지)
 function installShuttleAlertTrigger() {
   ScriptApp.getProjectTriggers().forEach(t => {
     if (t.getHandlerFunction() === 'checkShuttleAlerts') ScriptApp.deleteTrigger(t);
   });
-  ScriptApp.newTrigger('checkShuttleAlerts').timeBased().everyMinutes(5).create();
-  Logger.log('셔틀 지연 알림 트리거를 설정했습니다. (5분마다, 운행 시간대에만 발송)');
+  ScriptApp.newTrigger('checkShuttleAlerts').timeBased().everyMinutes(1).create();
+  Logger.log('셔틀 지연 알림 트리거를 설정했습니다. (1분마다 확인, 운행 시간대에만 발송)');
+}
+
+// 셔틀 화면에 보여 줄 알림 설정 상태: 알림 주소가 있는지, 트리거가 설치되어 있는지
+function getShuttleAlertSetup() {
+  requireUser_();
+  const recipients = (PropertiesService.getScriptProperties().getProperty(SHUTTLE_ALERT.EMAILS_KEY) || '')
+    .split(',').map(s => s.trim()).filter(Boolean);
+  const triggerOn = ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'checkShuttleAlerts');
+  return { recipients: recipients.length, triggerOn: triggerOn };
 }
 
 // 편집기에서 실행해 알림 받을 주소로 테스트 메일이 가는지 확인
@@ -2407,6 +3117,104 @@ function checkCalendarAccess() {
   const now = new Date();
   const events = cal.getEventsForDay(now);
   Logger.log(cal.getName() + ' 캘린더 읽기 성공 - 오늘 일정 ' + events.length + '건');
+}
+
+// 홈 화면용: 오늘 대관일정 전체와 가장 최근 언론보도 한 건
+// 올해 '조치 후' 사진이 없는 시설보수 기록 목록 (홈 화면에서 바로 확인용, 최근 것부터)
+function getRepairNoAfter() {
+  requireUser_();
+  const year = fmt_(new Date(), 'yyyy');
+  return repairRows_()
+    .filter(r => r.date.indexOf(year) === 0 && r.before.length > 0 && r.after.length === 0)
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .map(r => ({ date: r.date, place: r.place, content: r.content, name: r.name }));
+}
+
+// 알림 띠 추가 항목: 배움터 접수 마감 3일 이내, 직원 월례회 미작성 인원
+function getBandExtras() {
+  requireUser_();
+  const now = new Date();
+  const learnDeadline = [];
+  listLearnTerms_().forEach(t => {
+    try {
+      const info = learnSchedule_(learnInfo_(getLearnTerm_(t.id)));
+      const end = learnParseInput_(info.endInput);
+      const msLeft = end ? end.getTime() - now.getTime() : -1;
+      if (info.phase === '접수 중' && msLeft > 0 && msLeft <= 3 * 86400000) {
+        learnDeadline.push({ name: t.name, days: Math.max(1, Math.ceil(msLeft / 86400000)) });
+      }
+    } catch (e) {
+      // 한 학기 설정이 잘못되어도 나머지 항목은 계속 확인
+    }
+  });
+  const home = getHomeSummary();
+  return {
+    learnDeadline: learnDeadline,
+    staffUnwritten: Math.max(0, (home.teamTotal || 0) - (home.staffWritten || 0)),
+    staffTotal: home.teamTotal || 0
+  };
+}
+
+function getHomeExtras() {
+  requireUser_();
+  const now = new Date();
+  const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+  const dayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
+
+  let rentals = [];
+  let week = [];
+  let rentalError = '';
+  try {
+    let cal = CalendarApp.getCalendarById(ROOM.CALENDAR_ID);
+    if (!cal) {
+      try { cal = CalendarApp.subscribeToCalendar(ROOM.CALENDAR_ID, { hidden: false }); } catch (e) {}
+    }
+    if (!cal) throw new Error('대관 캘린더를 내 캘린더 목록에 추가해 주세요.');
+    rentals = cal.getEvents(dayStart, dayEnd)
+      .map(e => ({
+        title: e.getTitle(),
+        allDay: e.isAllDayEvent(),
+        start: e.isAllDayEvent() ? '' : fmt_(e.getStartTime(), 'HH:mm'),
+        end: e.isAllDayEvent() ? '' : fmt_(e.getEndTime(), 'HH:mm'),
+        startMs: e.getStartTime().getTime(),
+        endMs: e.getEndTime().getTime()
+      }))
+      .sort((a, b) => a.startMs - b.startMs);
+    // 이번 주(오늘부터 7일): 날짜별로 묶음
+    // 오늘은 위 목록에 있으니, 내일부터 7일 동안의 일정을 보여 줌
+    const weekStart = new Date(dayStart.getTime() + 86400000);
+    const weekEnd = new Date(dayStart.getTime() + 8 * 86400000);
+    const dayNames = ['일', '월', '화', '수', '목', '금', '토'];
+    week = cal.getEvents(weekStart, weekEnd)
+      .map(e => {
+        const s = e.getStartTime();
+        return {
+          date: fmt_(s, 'M/d') + ' (' + dayNames[s.getDay()] + ')',
+          title: e.getTitle(),
+          allDay: e.isAllDayEvent(),
+          time: e.isAllDayEvent() ? '' : fmt_(s, 'HH:mm') + ' ~ ' + fmt_(e.getEndTime(), 'HH:mm'),
+          startMs: s.getTime()
+        };
+      })
+      .sort((a, b) => a.startMs - b.startMs);
+  } catch (e) {
+    rentalError = e.message;
+  }
+
+  let press = null;
+  let pressError = '';
+  try {
+    const data = getPressMonitor(false);
+    const a = data.articles && data.articles[0];
+    if (a) press = {
+      title: a.title, source: a.source || '', published: a.published || a.date || '', link: a.link || '',
+      summary: (a.summary || []).slice(0, 8), notes: (a.notes || []).slice(0, 3), fetchedAt: data.fetchedAt
+    };
+  } catch (e) {
+    pressError = e.message;
+  }
+
+  return { today: fmt_(now, 'yyyy-MM-dd'), rentals: rentals, week: week, rentalError: rentalError, press: press, pressError: pressError };
 }
 
 // 실별로 지금 수업, 다음 수업, 화면에 나오는 이미지 종류를 각 실 사이니지와 같은 규칙으로 계산
@@ -2482,9 +3290,10 @@ const LED = {
     ['hall', '3층 대강당', 2304, 256, '10.10.10.11']
   ],
   ITEM_TAB: '콘텐츠',
-  ITEM_HEADERS: ['ID', '종류', '제목', '대상', '순서', '사용', '시작', '종료', '표시초', '문구', '글자색', '배경색', '글자크기', '효과', '맞춤', '원본파일', '화면파일', '원본크기', '등록자', '수정일시'],
+  ITEM_HEADERS: ['ID', '종류', '제목', '대상', '순서', '사용', '시작', '종료', '표시초', '문구', '글자색', '배경색', '글자크기', '효과', '맞춤', '원본파일', '화면파일', '원본크기', '등록자', '수정일시', '로고', '그라데이션', '그라데이션 색', '문구 띠'],
   TYPES: ['이미지', '문구'],
-  EFFECTS: ['고정', '흐름'],
+  EFFECTS: ['고정', '흐름', '깜빡임', '확대·축소', '글자 타자', '무지개'],
+  GRADS: ['없음', '가로', '세로', '대각선'],
   FITS: ['맞춤', '채움', '늘림'],
   FOLDER_NAME: '전광판 이미지',
   // GitHub에 올린 표시 페이지 주소 (전광판에 등록할 주소의 앞부분)
@@ -2534,7 +3343,13 @@ function ledScreenSheet_() {
 }
 
 function ledItemSheet_() {
-  return ledTab_(LED.ITEM_TAB, LED.ITEM_HEADERS);
+  const sheet = ledTab_(LED.ITEM_TAB, LED.ITEM_HEADERS);
+  // 예전에 만든 콘텐츠 시트에 새 머리글(로고 등)이 없으면 오른쪽에 채움
+  const cur = sheet.getLastColumn();
+  if (cur < LED.ITEM_HEADERS.length) {
+    sheet.getRange(1, cur + 1, 1, LED.ITEM_HEADERS.length - cur).setValues([LED.ITEM_HEADERS.slice(cur)]).setFontWeight('bold');
+  }
+  return sheet;
 }
 
 function ledScreens_() {
@@ -2598,7 +3413,11 @@ function ledItems_() {
     files: parseLedFiles_(v[16]),
     originalSize: String(v[17] || ''),
     author: String(v[18] || ''),
-    updatedAt: ledTime_(v[19])
+    updatedAt: ledTime_(v[19]),
+    logos: parseLedLogos_(v[20]),
+    grad: LED.GRADS.indexOf(String(v[21] || '').trim()) === -1 ? '없음' : String(v[21]).trim(),
+    grad2: String(v[22] || '').trim(),
+    band: String(v[23] || '').trim().toUpperCase() === 'Y'
   })).filter(r => r.id).sort((a, b) => a.order - b.order || a.row - b.row);
 }
 
@@ -2606,8 +3425,35 @@ function ledItemValues_(it) {
   return [
     it.id, it.type, it.title, it.targets.join(','), String(it.order), it.enabled ? 'Y' : 'N', it.start, it.end,
     String(it.seconds), it.text, it.color, it.bg, String(it.size), it.effect, it.fit, it.original,
-    Object.keys(it.files).map(k => k + ':' + it.files[k]).join(','), it.originalSize, it.author, it.updatedAt
+    Object.keys(it.files).map(k => k + ':' + it.files[k]).join(','), it.originalSize, it.author, it.updatedAt,
+    JSON.stringify(it.logos || []), it.grad || '없음', it.grad2 || '', it.band ? 'Y' : 'N'
   ];
+}
+
+// 로고 목록: 항목마다 최대 2개. 위치·크기·투명도는 화면 비율 %로 저장 (해상도가 달라도 같은 자리)
+function clampNum_(v, lo, hi, dflt) {
+  const n = Number(v);
+  if (v === '' || v === null || v === undefined || isNaN(n)) return dflt;
+  return Math.min(hi, Math.max(lo, Math.round(n)));
+}
+
+function sanitizeLedLogos_(list) {
+  return (Array.isArray(list) ? list : []).slice(0, 2).map(l => ({
+    file: String((l && l.file) || '').trim(),
+    x: clampNum_(l && l.x, 0, 100, 0),
+    y: clampNum_(l && l.y, 0, 100, 0),
+    size: clampNum_(l && l.size, 5, 100, 20),
+    role: l && l.role === '배경' ? '배경' : '위',
+    opacity: clampNum_(l && l.opacity, 0, 100, 100)
+  })).filter(l => l.file);
+}
+
+function parseLedLogos_(text) {
+  try {
+    return sanitizeLedLogos_(JSON.parse(String(text || '[]')));
+  } catch (e) {
+    return [];
+  }
 }
 
 function ledPageUrl_(screen) {
@@ -2735,6 +3581,10 @@ function saveLedItem(input) {
       original: type === '이미지' ? String(input.original) : '',
       files: files,
       originalSize: type === '이미지' ? String(input.originalSize || '') : '',
+      logos: sanitizeLedLogos_(input.logos),
+      grad: type === '문구' && LED.GRADS.indexOf(input.grad) !== -1 ? input.grad : '없음',
+      grad2: type === '문구' && /^#[0-9a-fA-F]{6}$/.test(String(input.grad2 || '')) ? String(input.grad2).toLowerCase() : '',
+      band: type === '문구' && !!input.band,
       author: old ? old.author : staffName_(email),
       updatedAt: fmt_(new Date(), 'yyyy-MM-dd HH:mm')
     };
@@ -2742,8 +3592,8 @@ function saveLedItem(input) {
     sheet.getRange(row, 1, 1, LED.ITEM_HEADERS.length).setNumberFormat('@').setValues([ledItemValues_(item)]);
     if (old) {
       // 바뀐 이미지의 예전 파일 정리
-      const keep = [item.original].concat(Object.keys(files).map(k => files[k]));
-      trashLedFiles_([old.original].concat(Object.keys(old.files).map(k => old.files[k])).filter(id => keep.indexOf(id) === -1));
+      const keep = [item.original].concat(Object.keys(files).map(k => files[k])).concat(item.logos.map(l => l.file));
+      trashLedFiles_([old.original].concat(Object.keys(old.files).map(k => old.files[k])).concat((old.logos || []).map(l => l.file)).filter(id => keep.indexOf(id) === -1));
     }
     log_(old ? '전광판 수정' : '전광판 등록', item.type + ' ' + (item.title || item.text.slice(0, 20)) + ' → ' + targets.join(','));
     return item.id;
@@ -2783,9 +3633,118 @@ function deleteLedItem(id) {
     const hit = ledItems_().filter(r => r.id === id)[0];
     if (!hit) throw new Error('해당 콘텐츠를 찾을 수 없습니다. 새로고침해 주세요.');
     ledItemSheet_().deleteRow(hit.row);
-    trashLedFiles_([hit.original].concat(Object.keys(hit.files).map(k => hit.files[k])));
+    trashLedFiles_([hit.original].concat(Object.keys(hit.files).map(k => hit.files[k])).concat((hit.logos || []).map(l => l.file)));
     log_('전광판 삭제', hit.type + ' ' + (hit.title || hit.text.slice(0, 20)));
     return true;
+  });
+}
+
+// ---------- 자동 안내 (오늘 방문 기관, 접수 마감 D-day) · 긴급 안내 ----------
+
+// 자동 항목 한 줄 저장 (같은 ID가 있으면 고치고, 없으면 추가)
+function upsertLedAuto_(id, fields) {
+  const sheet = ledItemSheet_();
+  const hit = ledItems_().filter(r => r.id === id)[0];
+  const item = Object.assign({
+    id: id, type: '문구', title: '', targets: [], order: 40, enabled: true,
+    start: '', end: '', seconds: 10, text: '', color: '#ffffff', bg: '#000000', size: 60,
+    effect: '고정', fit: '맞춤', original: '', files: {}, originalSize: '', author: '자동',
+    updatedAt: fmt_(new Date(), 'yyyy-MM-dd HH:mm'), logos: [], grad: '없음', grad2: '', band: false
+  }, fields);
+  const row = hit ? hit.row : sheet.getLastRow() + 1;
+  sheet.getRange(row, 1, 1, LED.ITEM_HEADERS.length).setNumberFormat('@').setValues([ledItemValues_(item)]);
+}
+
+// 오늘 방문 기관 + 접수 마감 D-day 를 콘텐츠로 맞춤 (없는 날은 자동 항목을 끔)
+function syncLedAuto_() {
+  return withLock_(() => {
+    const today = fmt_(new Date(), 'yyyy-MM-dd');
+    const now = new Date();
+    const screens = ledScreens_().map(s => s.code);
+
+    // 1) 오늘 방문 기관 (기관방문 목록에서 사용 Y 인 것)
+    const names = [];
+    readVisits_().forEach(v => {
+      if (v.date === today && v.use === 'Y' && v.name && names.indexOf(v.name) === -1) names.push(v.name);
+    });
+    if (names.length) {
+      upsertLedAuto_('AUTO_VISIT', {
+        title: '(자동) 오늘 방문 기관', targets: screens, order: 30, enabled: true,
+        start: today + ' 00:00', end: today + ' 23:59',
+        text: '환영합니다\n' + names.join(' · '), bg: '#0b3d91', size: 45, seconds: 12
+      });
+    } else {
+      upsertLedAuto_('AUTO_VISIT', { title: '(자동) 오늘 방문 기관', targets: screens, order: 30, enabled: false, text: '환영합니다' });
+    }
+
+    // 2) 배움터 접수 마감 D-day (접수 중이고 마감까지 7일 이내인 학기)
+    listLearnTerms_().forEach(t => {
+      const id = 'AUTO_LEARN_' + t.id;
+      try {
+        const info = learnSchedule_(learnInfo_(getLearnTerm_(t.id)));
+        const end = learnParseInput_(info.endInput);
+        const msLeft = end ? end.getTime() - now.getTime() : -1;
+        if (info.phase === '접수 중' && msLeft > 0 && msLeft <= 7 * 86400000) {
+          const days = Math.max(1, Math.ceil(msLeft / 86400000));
+          upsertLedAuto_(id, {
+            title: '(자동) ' + t.name + ' 접수 마감', targets: screens, order: 40, enabled: true,
+            start: fmt_(now, 'yyyy-MM-dd HH:mm'), end: fmt_(end, 'yyyy-MM-dd HH:mm'),
+            text: t.name + ' 접수 마감 D-' + days + '\n' + fmt_(end, 'M월 d일 HH:mm') + '까지 접수합니다',
+            bg: '#7c2d12', size: 45, seconds: 12
+          });
+        } else {
+          upsertLedAuto_(id, { title: '(자동) ' + t.name + ' 접수 마감', targets: screens, order: 40, enabled: false, text: t.name });
+        }
+      } catch (e) {
+        // 한 학기 설정이 잘못되어도 나머지 자동 안내는 계속 만듦
+        console.error('자동 안내 오류 (' + t.id + '): ' + e.message);
+      }
+    });
+    log_('전광판 자동 안내 갱신', today);
+    return true;
+  });
+}
+
+// 관리 화면의 '지금 갱신' 버튼
+function syncLedAuto() {
+  requireUser_();
+  return syncLedAuto_();
+}
+
+// 1시간마다 실행되는 트리거 (편집기에서 installLedAutoTrigger 를 한 번 실행하면 설정됨)
+function runLedAutoSync() {
+  try { syncLedAuto_(); } catch (e) { console.error('자동 안내 실패: ' + e.message); }
+}
+
+function installLedAutoTrigger() {
+  ScriptApp.getProjectTriggers().forEach(t => {
+    if (t.getHandlerFunction() === 'runLedAutoSync') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('runLedAutoSync').timeBased().everyHours(1).create();
+  syncLedAuto_();
+  return '1시간마다 자동 안내를 갱신하도록 설정했습니다.';
+}
+
+// 긴급 안내: 순서 0, 지정한 분 동안만 표시
+function saveLedUrgent(input) {
+  const email = requireUser_();
+  const text = String(input.text || '').trim();
+  if (!text) throw new Error('긴급 안내 문구를 입력해 주세요.');
+  const minutes = Math.round(Number(input.minutes));
+  if (!(minutes >= 1 && minutes <= 1440)) throw new Error('표시 시간은 1~1440분으로 입력해 주세요.');
+  const codes = ledScreens_().map(s => s.code);
+  const targets = (input.targets || []).filter(t => codes.indexOf(t) !== -1);
+  if (!targets.length) throw new Error('표시할 화면을 하나 이상 골라 주세요.');
+  return withLock_(() => {
+    const now = new Date();
+    const id = 'URGENT_' + Utilities.formatDate(now, 'GMT+9', 'yyyyMMddHHmmss');
+    upsertLedAuto_(id, {
+      title: '(긴급) ' + text.slice(0, 20), targets: targets, order: 0, enabled: true,
+      start: fmt_(now, 'yyyy-MM-dd HH:mm'), end: fmt_(new Date(now.getTime() + minutes * 60000), 'yyyy-MM-dd HH:mm'),
+      text: text, color: '#ffffff', bg: '#b91c1c', size: 55, seconds: 15, author: staffName_(email)
+    });
+    log_('전광판 긴급 안내', minutes + '분 ' + text.slice(0, 30));
+    return id;
   });
 }
 
@@ -3065,8 +4024,25 @@ const SURVEY = {
   DESIGN_HEADERS: ['이름', '디자인', '만든사람', '만든일시'],
   FOLDER_NAME: '만족도 조사 그림',
   BUILTIN_STICKERS: ['heart', 'pinkheart', 'star', 'smile', 'flower', 'thumb', 'clover', 'blueheart', 'snowflake', 'maple', 'sun', 'gift', 'balloon'],
-  MAX_IMAGE_BYTES: 3 * 1024 * 1024
+  MAX_IMAGE_BYTES: 3 * 1024 * 1024,
+  // 배경 프리셋·글씨체 이름은 조사 화면(만족도조사-화면/Survey.html)의 BG_PRESETS, FONT_OPTIONS 와 같아야 함
+  BG_PRESETS: ['sunset', 'mint', 'sky', 'forest', 'spring', 'ocean', 'autumn', 'winter', 'night', 'party', 'gold', 'pastel', 'thanks', 'paper'],
+  FONTS: ['default', 'do-hyeon', 'gowun-dodum', 'gowun-batang', 'song-myung', 'yeon-sung', 'nanum-pen', 'gamja', 'single-day']
 };
+
+// 배경 종류: 기본 무늬, 사진(업로드), 외부 주소, 프리셋(preset:이름)만 허용
+function cleanBgPattern_(p) {
+  p = String(p || '');
+  if (['plain', 'dots', 'grid', 'stripes', 'image', 'url'].indexOf(p) !== -1) return p;
+  if (p.indexOf('preset:') === 0 && SURVEY.BG_PRESETS.indexOf(p.slice(7)) !== -1) return p;
+  return 'dots';
+}
+
+// 외부 배경 주소: https 만 허용. 따옴표·괄호 등은 막아서 화면의 CSS가 깨지지 않게 함
+function cleanBgUrl_(u) {
+  u = String(u || '').trim();
+  return /^https:\/\/[^\s"'()<>\\]{8,500}$/.test(u) ? u : '';
+}
 
 // 파일 ID는 스크립트 속성(SURVEY_SHEET_ID)에 저장. 없거나 열 수 없으면 새로 만듦
 function surveySpreadsheet_() {
@@ -3240,14 +4216,21 @@ function cleanSurveyDesign_(d) {
   return {
     header: { mode: hd.mode === 'image' && headerImage ? 'image' : 'text', imageId: headerImage },
     palette: { main: hex(pal.main), yes: hex(pal.yes), no: hex(pal.no), ink: hex(pal.ink), bg: hex(pal.bg) },
-    background: { pattern: ['plain', 'dots', 'grid', 'stripes', 'image'].indexOf(bg.pattern) !== -1 ? bg.pattern : 'dots', imageId: img(bg.imageId) },
+    background: { pattern: cleanBgPattern_(bg.pattern), imageId: img(bg.imageId), url: cleanBgUrl_(bg.url) },
+    font: SURVEY.FONTS.indexOf(d.font) !== -1 ? d.font : 'default',
     deco: {
       bunting: !!deco.bunting, burst: !!deco.burst, confetti: !!deco.confetti, chars: !!deco.chars,
       snow: !!deco.snow, petals: !!deco.petals, hearts: !!deco.hearts
     },
     stickers: {
       builtin: (Array.isArray(st.builtin) ? st.builtin : []).filter(x => SURVEY.BUILTIN_STICKERS.indexOf(x) !== -1),
-      custom: (Array.isArray(st.custom) ? st.custom : []).map(img).filter(Boolean).slice(0, 8)
+      custom: (Array.isArray(st.custom) ? st.custom : []).map(img).filter(Boolean).slice(0, 8),
+      // 올린 그림 중 실제로 쓰는 것 (없으면 올린 그림을 모두 씀). 올린 목록에 있는 것만 허용
+      customOn: (function () {
+        const pool = (Array.isArray(st.custom) ? st.custom : []).map(img).filter(Boolean).slice(0, 8);
+        const on = Array.isArray(st.customOn) ? st.customOn.map(img) : pool;
+        return on.filter(x => x && pool.indexOf(x) !== -1);
+      })()
     },
     ratio: ['1:1', '3:2', '2:1'].indexOf(d.ratio) !== -1 ? d.ratio : '3:2'
   };

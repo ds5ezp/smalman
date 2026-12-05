@@ -21,10 +21,25 @@
       </div>
       <div class="col-6 col-md-2">
         <label class="form-label small fw-bold" for="acAction">동작</label>
-        <select class="form-select" id="acAction">
+        <select class="form-select" id="acAction" onchange="toggleAcOnFields()">
           <option value="켜기">켜기</option>
           <option value="끄기">끄기</option>
         </select>
+      </div>
+      <div class="col-6 col-md-2" id="acModeBox">
+        <label class="form-label small fw-bold" for="acMode">모드</label>
+        <select class="form-select" id="acMode">
+          <option value="">변경 안 함</option>
+          <option value="cool">냉방</option>
+          <option value="heat">난방</option>
+          <option value="auto">자동</option>
+          <option value="dry">제습</option>
+          <option value="wind">송풍</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-2" id="acEndBox">
+        <label class="form-label small fw-bold" for="acEndTime">끄는 시각</label>
+        <input type="time" class="form-control" id="acEndTime" step="60" placeholder="비우면 끄기 없음">
       </div>
       <div class="col-6 col-md-2">
         <label class="form-label small fw-bold" for="acTime">시각</label>
@@ -101,6 +116,11 @@
           '<div class="col-6"><div class="text-muted">현재 온도</div><div class="fw-bold">' + temp(u.current, '°C') + '</div></div>' +
           '<div class="col-6"><div class="text-muted">설정 온도</div><div class="fw-bold">' + temp(u.setpoint, '°C') + '</div></div>' +
         '</div>' +
+        (u.modes && u.modes.length
+          ? '<select class="form-select form-select-sm mb-3" aria-label="모드" ' + (!u.online ? 'disabled' : '') + ' onchange="changeAirConMode(\'' + esc(u.id) + '\', this.value)">' +
+              u.modes.map(m => '<option value="' + esc(m) + '"' + (m === u.mode ? ' selected' : '') + '>' + esc(AC_MODE_LABEL[m] || m) + '</option>').join('') +
+            '</select>'
+          : '') +
         '<div class="d-flex gap-2">' +
           '<button class="btn btn-primary flex-fill" ' + (!u.online || u.on ? 'disabled' : '') + ' onclick="controlAirCon(\'' + esc(u.id) + '\', true)"><i class="bi bi-power me-1"></i>켜기</button>' +
           '<button class="btn btn-outline-secondary flex-fill" ' + (!u.online || !u.on ? 'disabled' : '') + ' onclick="controlAirCon(\'' + esc(u.id) + '\', false)"><i class="bi bi-power me-1"></i>끄기</button>' +
@@ -122,7 +142,7 @@
       '<tr>' +
         '<td class="fw-bold">' + esc(r.time) + '</td>' +
         '<td class="small">' + esc(nameOf[r.deviceId] || r.name) + '</td>' +
-        '<td class="small">' + esc(r.action) + '</td>' +
+        '<td class="small">' + esc(r.action) + (r.mode ? ' · ' + esc(AC_MODE_LABEL[r.mode] || r.mode) : '') + '</td>' +
         '<td class="small">' + esc(r.days) + '</td>' +
         '<td><div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" ' + (r.enabled ? 'checked' : '') +
           ' onchange="toggleAcReservation(' + esc(r.no) + ', this.checked)" aria-label="예약 사용"></div></td>' +
@@ -132,12 +152,30 @@
     ).join('') : '<tr><td colspan="7" class="text-muted">예약이 없습니다.</td></tr>';
   }
 
+  // 모드 이름 한글 표시 (목록에 없는 모드는 영문 그대로)
+  const AC_MODE_LABEL = { cool: '냉방', heat: '난방', auto: '자동', dry: '제습', wind: '송풍', fan: '송풍', eco: '절전', rush: '강풍' };
+
+  // 모드 선택: 명령을 보낸 뒤 몇 초 후 상태를 다시 읽음
+  function changeAirConMode(id, mode) {
+    save('setAirConMode', id, mode).then(() => {
+      toast('모드를 바꿉니다. 잠시 후 반영돼요.');
+      setTimeout(loadAirCon, 3000);
+    }).catch(err => { fail(err); loadAirCon(); });
+  }
+
   // 켜기·끄기 버튼: 명령을 보낸 뒤 몇 초 후 상태를 다시 읽음
   function controlAirCon(id, on) {
     save('setAirCon', id, on).then(() => {
       toast(on ? '에어컨을 켭니다. 잠시 후 상태가 바뀝니다.' : '에어컨을 끕니다. 잠시 후 상태가 바뀝니다.');
       setTimeout(loadAirCon, 3000);
     }).catch(fail);
+  }
+
+  // 끄기를 고르면 모드·끄는 시각 칸은 숨김 (켜기에만 쓰임)
+  function toggleAcOnFields() {
+    const on = document.getElementById('acAction').value === '켜기';
+    document.getElementById('acModeBox').classList.toggle('d-none', !on);
+    document.getElementById('acEndBox').classList.toggle('d-none', !on);
   }
 
   function saveAcReservation() {
@@ -149,6 +187,8 @@
       name: sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : '',
       action: document.getElementById('acAction').value,
       time: document.getElementById('acTime').value,
+      mode: document.getElementById('acMode').value,
+      endTime: document.getElementById('acEndTime').value,
       days: days
     };
     save('saveAirConReservation', entry).then(() => {
