@@ -475,6 +475,27 @@
   .lang-btn { border: 0; border-radius: calc(4 * var(--u)); background: #fff; box-shadow: 0 6px 18px rgba(0, 0, 0, .12); padding: calc(3.5 * var(--u)) 2vw; font-size: calc(5 * var(--u)); font-weight: 800; color: var(--ink); cursor: pointer; }
   .lang-btn:active { transform: scale(.98); }
   .lang-btn.wide { grid-column: 1 / -1; }
+  /* 언어 선택 화면 맨 위 행사 이름 (한국어 + 4개 언어) */
+  .lp-head { margin-bottom: calc(1.5 * var(--u)); }
+  .lp-title { font-family: var(--title-font); font-size: calc(6.4 * var(--u)); line-height: 1.15; color: var(--ink); }
+  .lp-title b { display: block; font-weight: 400; font-size: 1.45em; color: var(--main, var(--green-dark)); letter-spacing: .02em; }
+  .lp-trans { display: grid; gap: calc(.9 * var(--u)); margin-top: calc(2 * var(--u)); font-size: calc(3 * var(--u)); color: #555; font-weight: 700; }
+  .lp-trans span { display: block; }
+  .lp-line { width: calc(18 * var(--u)); height: calc(.6 * var(--u)); border-radius: 999px; background: var(--main, var(--green)); opacity: .5; margin: calc(2.4 * var(--u)) auto 0; }
+  /* 가로 화면: 한 화면에 다 들어가게 줄임 */
+  @media (orientation: landscape) {
+    .lang-pick { gap: calc(1.4 * var(--u)); padding: 2vh 4vw; }
+    .lp-head { margin-bottom: 0; }
+    .lp-title { font-size: calc(5.4 * var(--u)); }
+    .lp-title b { display: inline; font-size: 1.2em; margin-right: .3em; }
+    .lp-trans { grid-template-columns: 1fr 1fr; gap: calc(.6 * var(--u)) 3vw; margin-top: calc(1.2 * var(--u)); font-size: calc(2.5 * var(--u)); }
+    .lp-line { margin-top: calc(1.4 * var(--u)); }
+    .lang-pick h2 { font-size: calc(4.6 * var(--u)); }
+    .lang-pick .sub { margin-bottom: 0; }
+    .lang-btns { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(1.8 * var(--u)); }
+    .lang-btn { padding: calc(2.4 * var(--u)) 1.5vw; font-size: calc(4 * var(--u)); }
+    .lang-btn.wide { grid-column: auto; }
+  }
   /* 휴대폰으로 참여하는 QR (행사장 화면 오른쪽 위) */
   .qr-join { position: fixed; top: calc(2 * var(--u)); right: calc(2 * var(--u)); z-index: 5; width: calc(22 * var(--u)); background: #fff; border-radius: calc(2.5 * var(--u)); padding: calc(1.4 * var(--u)); box-shadow: 0 6px 18px rgba(0, 0, 0, .14); text-align: center; display: none; }
   .qr-join img { width: 100%; display: block; }
@@ -638,6 +659,11 @@
   <div class="qr-text" id="qrText"></div>
 </div>
 <div class="lang-pick" id="langPick">
+  <div class="lp-head">
+    <div class="lp-title" id="lpTitle"></div>
+    <div class="lp-trans" id="lpTrans"></div>
+    <div class="lp-line"></div>
+  </div>
   <h2>Choose your language</h2>
   <div class="sub">언어를 고르세요 · Chọn ngôn ngữ · Pilih bahasa · ভাষা বাছুন</div>
   <div class="lang-btns">
@@ -1883,6 +1909,20 @@ function setupQr_() {
     .withFailureHandler(err => fail('QR 주소를 불러오지 못했습니다. 웹 앱을 새로 배포해 주세요'))
     .getAppUrl();
 }
+// 언어 선택 화면 맨 위에 나오는 행사 이름 (첫 줄 크게, 다음 줄부터 각 나라 말)
+const LANG_PICK_TITLE = {
+  big: 'K.F.C.',
+  ko: '페스타 만족도 조사',
+  en: 'K.F.C. Festa Satisfaction Survey',
+  vi: 'Khảo sát mức độ hài lòng K.F.C. Festa',
+  id: 'Survei Kepuasan K.F.C. Festa',
+  bn: 'K.F.C. ফেস্টা সন্তুষ্টি জরিপ'
+};
+function renderLangPickTitle_() {
+  $('lpTitle').innerHTML = `<b>${escHtml(LANG_PICK_TITLE.big)}</b>${escHtml(LANG_PICK_TITLE.ko)}`;
+  $('lpTrans').innerHTML = ['en', 'vi', 'id', 'bn'].map(k => `<span lang="${k}">${escHtml(LANG_PICK_TITLE[k])}</span>`).join('');
+}
+renderLangPickTitle_();
 function showLangPick() {
   if (demo.running) stopDemo();
   stopVoice();
