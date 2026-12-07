@@ -3713,6 +3713,8 @@ function syncLedAuto_() {
     const today = fmt_(new Date(), 'yyyy-MM-dd');
     const now = new Date();
     const screens = ledScreens_().map(s => s.code);
+    // 배움터 접수 마감 안내는 1층 현관(lobby)에만 띄움 (3층 대강당 제외)
+    const learnScreens = screens.filter(c => c === 'lobby');
 
     // 1) 오늘 방문 기관 (기관방문 목록에서 사용 Y 인 것)
     const names = [];
@@ -3739,13 +3741,13 @@ function syncLedAuto_() {
         if (info.phase === '접수 중' && msLeft > 0 && msLeft <= 7 * 86400000) {
           const days = Math.max(1, Math.ceil(msLeft / 86400000));
           upsertLedAuto_(id, {
-            title: '(자동) ' + t.name + ' 접수 마감', targets: screens, order: 40, enabled: true,
+            title: '(자동) ' + t.name + ' 접수 마감', targets: learnScreens, order: 40, enabled: true,
             start: fmt_(now, 'yyyy-MM-dd HH:mm'), end: fmt_(end, 'yyyy-MM-dd HH:mm'),
             text: t.name + ' 접수 마감 D-' + days + '\n' + fmt_(end, 'M월 d일 HH:mm') + '까지 접수합니다',
             bg: '#7c2d12', size: 45, seconds: 12
           });
         } else {
-          upsertLedAuto_(id, { title: '(자동) ' + t.name + ' 접수 마감', targets: screens, order: 40, enabled: false, text: t.name });
+          upsertLedAuto_(id, { title: '(자동) ' + t.name + ' 접수 마감', targets: learnScreens, order: 40, enabled: false, text: t.name });
         }
       } catch (e) {
         // 한 학기 설정이 잘못되어도 나머지 자동 안내는 계속 만듦
