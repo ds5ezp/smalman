@@ -441,6 +441,17 @@
   }
 
   // 기준일 기준 만 나이 (서버와 같은 방식)
+  // 생년월일로 본 학년 번호 (GRADE_LIST 순서: 0=미취학, 1~6=초등, 7~9=중). 해당 없으면 -1 (서버와 같은 계산)
+  function expectedGradeIdx(dob6, refStr) {
+    const yy = parseInt(String(dob6).slice(0, 2), 10);
+    if (isNaN(yy)) return -1;
+    const m = String(refStr || '').match(/^(\d{4})-(\d{2})/);
+    const refY = m ? +m[1] : new Date().getFullYear(), refM = m ? +m[2] : new Date().getMonth() + 1;
+    const by = (yy > refY % 100 ? 1900 : 2000) + yy;
+    const g = (refM >= 3 ? refY : refY - 1) - by - 5;
+    return g < 0 || g > 9 ? -1 : g;
+  }
+
   function ageAt(dob6, refStr) {
     const yy = +dob6.slice(0, 2), mm = +dob6.slice(2, 4), dd = +dob6.slice(4, 6);
     const m = String(refStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -724,6 +735,16 @@
         const age = ageAt(form.dob, refDate);
         if (age < ageRange[0] || age > ageRange[1]) {
           return alert('이 배움터는 ' + cutoffText + ' 신청할 수 있어요.\n(만 ' + ageRange[0] + '세 이상' + (ageRange[1] >= 120 ? '' : ' ~ ' + ageRange[1] + '세 이하') + ')');
+        }
+      }
+      // 아동: 생년월일로 본 학년과 고른 학년 비교 (한 학년 차이는 확인, 두 학년 이상은 막음)
+      if (group === '아동' && form.grade) {
+        const exp = expectedGradeIdx(form.dob, refDate), sel = GRADE_LIST.indexOf(form.grade);
+        if (exp !== -1 && sel !== -1) {
+          const gl = v => (v === '미취학' || v.indexOf('중') === 0 ? v : v + '학년');
+          const diff = Math.abs(exp - sel);
+          if (diff >= 2) return alert('생년월일과 선택한 학년이 많이 달라요.\n담당 선생님께 문의해 주세요.');
+          if (diff === 1 && !confirm('생년월일로 보면 ' + gl(GRADE_LIST[exp]) + '이에요.\n선택한 ' + gl(form.grade) + '으로 신청할까요?')) return;
         }
       }
       checkJobWithName();

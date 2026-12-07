@@ -602,6 +602,18 @@ function getPublicStatus(termId, courseName) {
 // ==========================================
 // 4. 수강신청 제출 (같은 강좌 중복 차단, 다른 강좌는 추가 신청)
 // ==========================================
+// 생년월일로 본 학년 번호 (GRADES_ 와 같은 순서: 0=미취학, 1~6=초등, 7~9=중). 해당 없으면 -1
+// 학년도 = 기준일이 3월 이후면 그 해, 1~2월이면 전년도 (예: 2027년 1월 특강 → 2026학년도)
+function expectedGradeIdx_(dob6, refStr) {
+  const yy = parseInt(String(dob6).slice(0, 2), 10);
+  if (isNaN(yy)) return -1;
+  const ref = parseRef_(refStr);
+  const by = (yy > ref.y % 100 ? 1900 : 2000) + yy;
+  const schoolYear = ref.m >= 3 ? ref.y : ref.y - 1;
+  const g = schoolYear - by - 5;
+  return g < 0 || g > 9 ? -1 : g;
+}
+
 function submitForm(f) {
   return withLock_(() => {
     const t = getTerm_(f.term);
@@ -644,6 +656,20 @@ function submitForm(f) {
       const hi = c.gradeMax ? gradeIdx_(c.gradeMax) : GRADES_.length - 1;
       if (gi < lo || gi > hi) throw new Error('"' + c.name + '" 강좌는 선택한 학년이 대상이 아니에요.');
     });
+    // 아동: 생년월일로 본 학년과 고른 학년 비교. 한 학년 차이는 '학년 확인 필요'로 남기고, 두 학년 이상은 막음
+    let gradeNote = '';
+    if (t.group === '아동' && gi !== -1) {
+      const exp = expectedGradeIdx_(dob, conditionsOf_(t).refDate);
+      if (exp !== -1) {
+        const diff = Math.abs(exp - gi);
+        if (diff >= 2) throw new Error('생년월일과 선택한 학년이 많이 달라요. 담당 선생님께 문의해 주세요.');
+        if (diff === 1) gradeNote = '학년 확인 필요 (생년월일 기준 ' + GRADES_[exp] + ')';
+      }
+    }
+    if (gradeNote && !hdrs.some(h => h.indexOf('학년확인') !== -1)) {
+      sheet.getRange(1, hdrs.length + 1).setValue('학년확인');
+      hdrs.push('학년확인');
+    }
     // 예전에 만든 신청 시트에 '특강'·'학년' 열이 없으면 맨 오른쪽에 머리글만 추가 (기존 데이터는 그대로)
     if (selected.some(d => byDisplay[d].type === '특강') && !hdrs.some(h => h.indexOf('특강') !== -1)) {
       sheet.getRange(1, hdrs.length + 1).setValue('특강');
@@ -676,6 +702,7 @@ function submitForm(f) {
     hdrs.forEach((h, i) => {
       if (h === '타임스탬프') { nRow[i] = new Date(); return; }
       if (h.indexOf('보호자') !== -1) { nRow[i] = guardian; return; }
+      if (h.indexOf('학년확인') !== -1) { nRow[i] = gradeNote; return; }
       if (h.indexOf('학년') !== -1) { nRow[i] = grade; return; }
       if (h.indexOf('특강') !== -1) { nRow[i] = selected.filter(d => byDisplay[d].type === '특강').join(', '); return; }
       if (h.indexOf('성명') !== -1) { nRow[i] = name; return; }

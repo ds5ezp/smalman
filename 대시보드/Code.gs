@@ -1254,6 +1254,7 @@ function learnApplicants_(form, t) {
   const iGender = find(x => x.indexOf('성별') !== -1);
   const iPhone = find(x => x.indexOf('연락처') !== -1);
   const iBenefit = find(x => x.indexOf('면제') !== -1 || x.indexOf('수강료') !== -1);
+  const iGradeNote = find(x => x.indexOf('학년확인') !== -1);
   const courseCols = [];
   h.forEach((x, i) => { if ((x.indexOf('요일') !== -1 || x.indexOf('특강') !== -1) && x.indexOf('면제') === -1 && x.indexOf('수강료') === -1) courseCols.push(i); });
 
@@ -1280,6 +1281,7 @@ function learnApplicants_(form, t) {
       gender: iGender === -1 ? '' : String(r[iGender]).trim(),
       phone: iPhone === -1 ? '' : String(r[iPhone]).trim(),
       benefit: iBenefit === -1 ? '' : String(r[iBenefit]).trim(),
+      gradeNote: iGradeNote === -1 ? '' : String(r[iGradeNote] || '').trim(),
       courses: courses
     });
   }
@@ -1405,6 +1407,7 @@ function learnCancelledList_(form, t) {
   const iGender = find(x => x.indexOf('성별') !== -1);
   const iPhone = find(x => x.indexOf('연락처') !== -1);
   const iBenefit = find(x => x.indexOf('면제') !== -1 || x.indexOf('수강료') !== -1);
+  const iGradeNote = find(x => x.indexOf('학년확인') !== -1);
   const courseCols = [];
   h.forEach((x, i) => { if ((x.indexOf('요일') !== -1 || x.indexOf('특강') !== -1) && x.indexOf('면제') === -1 && x.indexOf('수강료') === -1) courseCols.push(i); });
   const out = [];
@@ -1432,6 +1435,7 @@ function learnCancelledList_(form, t) {
       gender: iGender === -1 ? '' : String(r[iGender]).trim(),
       phone: iPhone === -1 ? '' : String(r[iPhone]).trim(),
       benefit: iBenefit === -1 ? '' : String(r[iBenefit]).trim(),
+      gradeNote: iGradeNote === -1 ? '' : String(r[iGradeNote] || '').trim(),
       courses: courses
     });
   }
