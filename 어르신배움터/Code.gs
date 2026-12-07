@@ -858,7 +858,7 @@ function getInitialData(termId) {
 
   const cond = conditionsOf_(t);
   return { courses: cs, jobTimes: jobTimes, restrictions: restrictions, mode: modeOf_(t), group: t.group,
-    ageMin: cond.ageMin, ageMax: cond.ageMax, maxCourses: cond.maxCourses,
+    ageMin: cond.ageMin, ageMax: cond.ageMax, birthFrom: cond.birthFrom || null, birthTo: cond.birthTo || null, maxCourses: cond.maxCourses,
     benefits: cond.benefits, waitAllowed: cond.waitAllowed, refDate: cond.refDate, cutoffText: cond.cutoffText };
 }
 

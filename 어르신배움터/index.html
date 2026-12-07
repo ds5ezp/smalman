@@ -716,9 +716,15 @@
     } else if (stepId === 'sNum') {
       if (form.dob.length !== 6) return alert('생년월일 6자리를 눌러 주세요.');
       if (!/^01[016789]\d{7,8}$/.test(form.phone)) return alert('연락처를 바르게 눌러 주세요.');
-      const age = ageAt(form.dob, refDate);
-      if (age < ageRange[0] || age > ageRange[1]) {
-        return alert('이 배움터는 ' + cutoffText + ' 신청할 수 있어요.\n(만 ' + ageRange[0] + '세 이상' + (ageRange[1] >= 120 ? '' : ' ~ ' + ageRange[1] + '세 이하') + ')');
+      if (window.birthRange) {
+        const br = window.birthRange, refY = Number(String(refDate).slice(0, 4)) || new Date().getFullYear();
+        const yy = parseInt(form.dob.slice(0, 2), 10), by = (yy > refY % 100 ? 1900 : 2000) + yy;
+        if (by < br[0] || by > br[1]) return alert('이 배움터는 ' + cutoffText + ' 신청할 수 있어요.');
+      } else {
+        const age = ageAt(form.dob, refDate);
+        if (age < ageRange[0] || age > ageRange[1]) {
+          return alert('이 배움터는 ' + cutoffText + ' 신청할 수 있어요.\n(만 ' + ageRange[0] + '세 이상' + (ageRange[1] >= 120 ? '' : ' ~ ' + ageRange[1] + '세 이하') + ')');
+        }
       }
       checkJobWithName();
       goStep('sCourse');
@@ -1003,6 +1009,8 @@
         // 나이 기준을 못 받으면 대상별 기본값으로 막음 (빈 값으로 통과시키지 않음)
         const defAge = { '어르신': [60, 120], '성인': [20, 64], '아동': [6, 13] }[data.group || '어르신'] || [60, 120];
         ageRange = [Number(data.ageMin) > 0 ? Number(data.ageMin) : defAge[0], Number(data.ageMax) > 0 ? Number(data.ageMax) : defAge[1]];
+        // 출생연도 방식이면 나이 대신 출생연도 범위로 확인
+        window.birthRange = (data.birthFrom && data.birthTo) ? [Number(data.birthFrom), Number(data.birthTo)] : null;
         refDate = data.refDate || '';
         cutoffText = data.cutoffText || '';
         document.getElementById('yearHint').textContent = (refDate ? '기준일 ' + refDate + ' · ' : '') + cutoffText + ' 신청 가능';
