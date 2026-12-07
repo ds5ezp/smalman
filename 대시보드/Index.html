@@ -864,10 +864,6 @@
                 <div class="col-6 col-md-4"><label class="form-label small">직접 입력 기준일</label><input id="ntcRefDate" type="date" class="form-control form-control-sm" oninput="updateAgeHint()"></div>
               </div>
               <div class="small mb-2" id="ntcAgeHint" style="color:#1b64da"></div>
-              <div class="row g-2 mb-2">
-                <div class="col-12 col-md-4"><label class="form-label small">접수 중지 안내 제목 (비우면 기본 문구)</label><input id="ntcPauseTitle" class="form-control form-control-sm" placeholder="예) 접수는 잠시 쉬어요"></div>
-                <div class="col-12 col-md-8"><label class="form-label small">접수 중지 안내 문구 (QR로 들어오면 보이는 내용)</label><input id="ntcPauseText" class="form-control form-control-sm" placeholder="예) 다음 접수는 3월에 안내드릴게요. 문의 055-000-0000"></div>
-              </div>
               <div class="small mb-2 p-2 rounded-3" style="background:#f1f5f9;line-height:1.6">
                 <b>헷갈리기 쉬운 내용</b><br>
                 · <b>기준일(과정 시작일)</b>은 <b>학년도</b>를 정하는 날입니다. 3월 이후면 그 해, 1~2월이면 전년도 학년도로 봅니다. (예: 2027년 1월 5일 → 2026학년도)<br>
@@ -881,6 +877,10 @@
                 <div class="col-4 col-md-2"><label class="form-label small">출생연도 시작</label><input id="ntcBirthFrom" type="number" class="form-control form-control-sm" placeholder="예) 2012"></div>
                 <div class="col-4 col-md-2"><label class="form-label small">출생연도 끝</label><input id="ntcBirthTo" type="number" class="form-control form-control-sm" placeholder="예) 2018"></div>
                 <div class="col-4 col-md-4"><label class="form-label small">접수 받기 (QR·온라인)</label><div class="form-check form-switch mt-1"><input class="form-check-input" type="checkbox" id="ntcAccept" checked><label class="form-check-label small" for="ntcAccept">켜면 접수 가능, 끄면 신청 화면이 막힘</label></div></div>
+              </div>
+              <div class="row g-2 mb-2">
+                <div class="col-12 col-md-4"><label class="form-label small">접수 중지 안내 제목 (비우면 기본 문구)</label><input id="ntcPauseTitle" class="form-control form-control-sm" placeholder="예) 접수는 잠시 쉬어요"></div>
+                <div class="col-12 col-md-8"><label class="form-label small">접수 중지 안내 문구 (QR로 들어오면 보이는 내용)</label><input id="ntcPauseText" class="form-control form-control-sm" placeholder="예) 다음 접수는 3월에 안내드릴게요. 문의 055-000-0000"></div>
               </div>
               <div class="row g-2 mb-2">
                 <div class="col-4"><label class="form-label small">나이 최소 (세)</label><input id="ntcAgeMin" type="number" min="0" class="form-control form-control-sm" placeholder="예) 60" oninput="updateAgeHint()"></div>

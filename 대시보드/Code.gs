@@ -1320,7 +1320,7 @@ function learnAgeGroup_(dob) {
 }
 
 // 접수 방식: 환경설정 B7 = '선착순' 이면 선착순, 그 밖은 추첨
-function learnModeOf_(info) {
+function learnAcceptMode_(info) {
   const sh = info.getSheetByName('환경설정');
   return sh && String(sh.getRange('B7').getDisplayValue() || '').trim() === '선착순' ? '선착순' : '추첨';
 }
@@ -1363,7 +1363,7 @@ function getLearnStatus(termId) {
     });
   });
 
-  const isLottery = learnModeOf_(info) !== '선착순';
+  const isLottery = learnAcceptMode_(info) !== '선착순';
   const courseRows = courses.map(c => ({
     name: c.name, day: c.day, time: c.start + (c.end ? ' ~ ' + c.end : ''), quota: c.quota, fee: c.fee,
     count: stat[c.name].count, exempt: stat[c.name].exempt,
