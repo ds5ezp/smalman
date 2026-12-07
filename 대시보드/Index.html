@@ -864,6 +864,14 @@
                 <div class="col-6 col-md-4"><label class="form-label small">직접 입력 기준일</label><input id="ntcRefDate" type="date" class="form-control form-control-sm" oninput="updateAgeHint()"></div>
               </div>
               <div class="small mb-2" id="ntcAgeHint" style="color:#1b64da"></div>
+              <div class="small mb-2 p-2 rounded-3" style="background:#f1f5f9;line-height:1.6">
+                <b>헷갈리기 쉬운 내용</b><br>
+                · <b>기준일(과정 시작일)</b>은 <b>학년도</b>를 정하는 날입니다. 3월 이후면 그 해, 1~2월이면 전년도 학년도로 봅니다. (예: 2027년 1월 5일 → 2026학년도)<br>
+                · <b>출생연도 방식</b>은 생일과 상관없이 <b>출생연도 범위</b>만 봅니다. (예: 2015~2020년생)<br>
+                · 생일 때문에 학년이 <b>한 학년 차이</b>나면 확인 창이 뜨고 접수는 되며, 명단에 <b>'학년 확인'</b>으로 표시됩니다. <b>두 학년 이상</b> 차이나면 막힙니다.<br>
+                · <b>접수 받기</b>를 끄면 QR·온라인 신청이 모두 막힙니다.
+                <div id="ntcBirthHint" class="fw-bold mt-1" style="color:#1b64da"></div>
+              </div>
               <div class="row g-2 mb-2 align-items-end">
                 <div class="col-12 col-md-4"><label class="form-label small">나이 기준 방식</label><select id="ntcBirthMode" class="form-select form-select-sm"><option value="만 나이">만 나이 (기준일 기준, 위 나이 칸 사용)</option><option value="출생연도">출생연도 (아래 연도로 정함)</option></select></div>
                 <div class="col-4 col-md-2"><label class="form-label small">출생연도 시작</label><input id="ntcBirthFrom" type="number" class="form-control form-control-sm" placeholder="예) 2012"></div>
@@ -5309,6 +5317,7 @@
         document.getElementById('ntcBirthFrom').value = n.birthFrom || '';
         document.getElementById('ntcBirthTo').value = n.birthTo || '';
         document.getElementById('ntcAccept').checked = n.acceptOn !== false;
+        updateBirthHint();
       }).catch(fail);
     }
 
@@ -5437,6 +5446,36 @@
         toast('중복 신청 제한 ' + n + '그룹을 저장했습니다.');
       }).catch(fail);
     }
+
+    // 출생연도 범위와 기준일로 대상 학년을 바로 보여 줌 (입력할 때마다 갱신)
+    function updateBirthHint() {
+      const el = document.getElementById('ntcBirthHint');
+      if (!el) return;
+      const mode = lv('ntcRefMode');
+      const ref = String((mode === '과정' ? lv('ntcCourseStart') : mode === '직접' ? lv('ntcRefDate') : (document.getElementById('lsStart') || {}).value) || '').slice(0, 10);
+      const m = ref.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) { el.textContent = '기준일을 고르면 학년도와 대상 학년이 여기에 나와요.'; return; }
+      const sy = +m[2] >= 3 ? +m[1] : +m[1] - 1;
+      const gradeOf = by => {
+        const g = sy - by - 5;
+        if (g === 0) return '미취학';
+        if (g >= 1 && g <= 6) return g + '학년';
+        if (g >= 7 && g <= 9) return '중' + (g - 6) + '학년';
+        return '해당 없음';
+      };
+      const from = parseInt(lv('ntcBirthFrom'), 10), to = parseInt(lv('ntcBirthTo'), 10);
+      if (document.getElementById('ntcBirthMode').value !== '출생연도' || isNaN(from) || isNaN(to)) {
+        el.textContent = '출생연도 방식을 고르고 시작·끝 연도를 넣으면 대상 학년이 여기에 나와요.';
+        return;
+      }
+      el.textContent = sy + '학년도 기준 대상: ' + gradeOf(to) + '(' + to + '년생) ~ ' + gradeOf(from) + '(' + from + '년생)';
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+      ['ntcBirthMode', 'ntcBirthFrom', 'ntcBirthTo', 'ntcRefMode', 'ntcCourseStart', 'ntcRefDate', 'lsStart'].forEach(id => {
+        const e = document.getElementById(id);
+        if (e) { e.addEventListener('input', updateBirthHint); e.addEventListener('change', updateBirthHint); }
+      });
+    });
 
     // ---------- 접수자 명단 ----------
     function loadLearnList() {
