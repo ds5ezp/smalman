@@ -2095,6 +2095,31 @@ function learnModeOf_(t) {
 
 // ---------- 접수 결과 화면 안내 문구 (신청자가 조회할 때 보이는 수납기간·문의·추가 안내) ----------
 // 환경설정 탭 A4:A6 항목명, B4:B6 내용 (접수 웹앱 noticeOf_ 가 같은 칸을 읽음)
+// 접수 초기화: 비밀번호(스크립트 속성 LEARN_RESET_PW)가 맞을 때만 실행. 지우기 전에 신청 내용을 백업 탭으로 복사
+function resetLearnData(termId, password) {
+  requireUser_();
+  const pw = PropertiesService.getScriptProperties().getProperty('LEARN_RESET_PW');
+  if (!pw) throw new Error('초기화 비밀번호가 아직 없어요. 스크립트 속성 LEARN_RESET_PW 에 비밀번호를 넣어 주세요.');
+  if (String(password || '') !== pw) throw new Error('비밀번호가 맞지 않아요.');
+  return withLock_(() => {
+    const t = getLearnTerm_(termId);
+    const form = learnForm_(t);
+    const stamp = fmt_(new Date(), 'MMdd_HHmm');
+    const clearBody = sh => { if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).clearContent(); };
+    const resp = form.getSheetByName(t.respTab);
+    if (resp && resp.getLastRow() > 1) {
+      resp.copyTo(form).setName('초기화전_' + stamp);
+      clearBody(resp);
+    }
+    clearBody(form.getSheetByName('안내확인'));
+    clearBody(form.getSheetByName('★접수변경_백업대장'));
+    form.getSheets().forEach(s => { if (s.getName().indexOf('결과_') === 0) form.deleteSheet(s); });
+    SpreadsheetApp.flush();
+    log_('배움터 접수 초기화', t.name + ' / 백업 ' + stamp);
+    return { ok: true, backup: resp ? '초기화전_' + stamp : '' };
+  });
+}
+
 function getLearnNotice(termId) {
   requireUser_();
   const t = getLearnTerm_(termId);
