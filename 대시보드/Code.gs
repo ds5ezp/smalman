@@ -3703,6 +3703,8 @@ function upsertLedAuto_(id, fields) {
     effect: '고정', fit: '맞춤', original: '', files: {}, originalSize: '', author: '자동',
     updatedAt: fmt_(new Date(), 'yyyy-MM-dd HH:mm'), logos: [], grad: '없음', grad2: '', band: false
   }, fields);
+  // 사람이 붙인 그림(로고, 예: QR)은 동기화할 때 지우지 않고 그대로 둠
+  if (hit && !('logos' in fields)) item.logos = hit.logos || [];
   const row = hit ? hit.row : sheet.getLastRow() + 1;
   sheet.getRange(row, 1, 1, LED.ITEM_HEADERS.length).setNumberFormat('@').setValues([ledItemValues_(item)]);
 }
