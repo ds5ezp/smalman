@@ -780,6 +780,8 @@
         <div class="card p-3">
           <div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
             <input id="lwSearch" class="form-control" style="max-width:260px" placeholder="이름·연락처 검색" oninput="renderWinners()">
+            <select id="lwViewMode" class="form-select" style="max-width:200px" onchange="renderWinners()"><option value="사람별">사람별 (합격 강좌 전부)</option><option value="강좌별">강좌별 (강좌 합격자)</option><option value="전체">전체 (강좌마다 한 줄)</option></select>
+            <select id="lwCourseFilter" class="form-select" style="max-width:240px" onchange="renderWinners()" disabled><option value="">강좌 선택</option></select>
             <button class="btn btn-light" onclick="printWinners()"><i class="bi bi-printer me-1"></i>인쇄</button>
           </div>
           <div class="table-responsive">
@@ -5781,13 +5783,31 @@
 
     function renderWinners() {
       if (!state.winners) return;
+      const mode = document.getElementById('lwViewMode').value;
+      const cf = document.getElementById('lwCourseFilter');
+      if (cf.options.length <= 1) cf.innerHTML = '<option value="">강좌 선택</option>' + Object.keys(state.winners.fees || {}).map(n => '<option>' + esc(n) + '</option>').join('');
+      cf.disabled = mode !== '강좌별';
+      const course = cf.value;
+      const fees = state.winners.fees || {};
       const q = document.getElementById('lwSearch').value.trim().replace(/\s+/g, '');
       const list = state.winners.list.filter(p => !q || p.name.replace(/\s+/g, '').indexOf(q) !== -1 || String(p.phone).replace(/[^0-9]/g, '').indexOf(q) !== -1);
-      document.getElementById('lwRows').innerHTML = list.length ? list.map(p =>
-        '<tr><td class="fw-bold text-nowrap">' + esc(p.name) + '</td><td>' + esc(p.dob) + '</td><td class="text-nowrap">' + esc(p.phone) + '</td><td class="small">' +
-        p.passed.map(esc).join('<br>') + '</td><td class="small">' + ackCellHtml_(p) + '</td><td class="small text-muted">' + p.waiting.map(esc).join('<br>') +
-        '</td><td class="small">' + esc(p.benefit) + '</td><td class="text-end text-nowrap fw-bold">' + won(p.fee) + '</td></tr>'
-      ).join('') : '<tr class="loading-row"><td colspan="8">해당하는 사람이 없습니다.</td></tr>';
+      let rows = [];
+      if (mode === '사람별') rows = list.map(p => ({ p: p, items: p.passed }));
+      else if (mode === '강좌별') rows = list.filter(p => course ? p.passed.indexOf(course) !== -1 : p.passed.length > 0).map(p => ({ p: p, items: course ? [course] : p.passed }));
+      else list.forEach(p => p.passed.forEach(cn => rows.push({ p: p, items: [cn] })));
+      const single = mode !== '사람별';
+      document.getElementById('lwRows').innerHTML = rows.length ? rows.map(r => {
+        const p = r.p;
+        const ack = r.items.map(cn => {
+          if (p.ackNeeded.indexOf(cn) === -1) return '<span class="text-muted">-</span>';
+          return esc(cn) + ' ' + (p.ackMissing.indexOf(cn) === -1 ? '<span class="badge text-bg-success">확인 완료</span>' : '<span class="badge text-bg-danger">미확인</span>');
+        }).join('<br>');
+        const fee = single ? (p.benefit ? 0 : (fees[r.items[0]] || 0)) : p.fee;
+        return '<tr><td class="fw-bold text-nowrap">' + esc(p.name) + '</td><td>' + esc(p.dob) + '</td><td class="text-nowrap">' + esc(p.phone) +
+          '</td><td class="small">' + r.items.map(esc).join('<br>') + '</td><td class="small">' + ack +
+          '</td><td class="small text-muted">' + (single ? '' : p.waiting.map(esc).join('<br>')) + '</td><td class="small">' + esc(p.benefit) +
+          '</td><td class="text-end text-nowrap fw-bold">' + won(fee) + '</td></tr>';
+      }).join('') : '<tr class="loading-row"><td colspan="8">해당하는 사람이 없습니다.</td></tr>';
     }
 
     // 안내 확인 칸: 안내가 없으면 '-', 모두 확인하면 '확인 완료', 남은 과목이 있으면 '미확인'과 과목명

@@ -102,7 +102,7 @@ function withLock_(fn) {
 }
 
 function normalizeName(n) { return String(n || '').replace(/[\s ]+/g, '').trim(); }
-function normalizeDOBString(s) { return String(s || '').replace(/[^0-9]/g, '').slice(-6); }
+function normalizeDOBString(s) { return String(s || '').replace(/[^0-9]/g, '').padStart(6, '0').slice(-6); }
 
 // 연락처 비교용: 하이픈 제거, 숫자로 저장돼 0이 빠진 경우(10자리) 앞에 0 붙임
 function digitsOf_(v) {
@@ -268,7 +268,7 @@ function confirmCourseNotice(name, dob, phone, courseName, termId) {
     if (!r.courseNotice) return { success: true, msg: '안내사항이 없는 강좌예요.' };
     if (r.acked) return { success: true, msg: '이미 확인하셨어요.' };
     const t = getTerm_(termId);
-    ackSheet_(t).appendRow([new Date(), d.applied.name, normalizeDOBString(dob), digitsOf_(phone), courseName]);
+    ackSheet_(t).appendRow([new Date(), d.applied.name, "'" + normalizeDOBString(dob), "'" + digitsOf_(phone), courseName]);
     return { success: true, msg: '안내를 확인했어요.' };
   });
 }

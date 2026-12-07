@@ -1192,7 +1192,14 @@ function learnNormName_(n) {
 }
 
 function learnNormDob_(s) {
-  return String(s || '').replace(/[^0-9]/g, '').slice(-6);
+  return String(s || '').replace(/[^0-9]/g, '').padStart(6, '0').slice(-6);
+}
+
+// 연락처 키: 시트가 앞의 0을 지운 경우(1077778888)도 010 형태로 맞춤
+function learnPhoneKey_(v) {
+  let d = String(v || '').replace(/[^0-9]/g, '');
+  if (d.length === 10 && d.charAt(0) === '1') d = '0' + d;
+  return d;
 }
 
 // '[월] 강좌명 | 시간 | 수강료' → '강좌명' (배움터 접수 시스템과 같은 규칙)
@@ -1619,7 +1626,7 @@ function getLearnWinners(termId) {
   const ackSh = form.getSheetByName('안내확인');
   if (ackSh && ackSh.getLastRow() > 1) {
     ackSh.getDataRange().getValues().slice(1).forEach(r => {
-      const k = learnNormName_(r[1]) + '_' + learnNormDob_(r[2]) + '_' + String(r[3]).replace(/[^0-9]/g, '');
+      const k = learnNormName_(r[1]) + '_' + learnNormDob_(r[2]) + '_' + learnPhoneKey_(r[3]);
       if (!ackMap[k]) ackMap[k] = {};
       ackMap[k][String(r[4]).trim()] = true;
     });
@@ -1631,7 +1638,7 @@ function getLearnWinners(termId) {
 
   const people = {};
   learnApplicants_(form, t).forEach(a => {
-    const key = learnNormName_(a.name) + '_' + learnNormDob_(a.dob) + '_' + String(a.phone).replace(/[^0-9]/g, '');
+    const key = learnNormName_(a.name) + '_' + learnNormDob_(a.dob) + '_' + learnPhoneKey_(a.phone);
     if (!people[key]) people[key] = { key: key, name: a.name, dob: a.dob, phone: a.phone, benefit: a.benefit, passed: [], waiting: [], fee: 0 };
     const p = people[key];
     a.courses.forEach(cn => {
@@ -1663,7 +1670,7 @@ function getLearnWinners(termId) {
     .sort((a, b) => a.name.localeCompare(b.name));
   const original = list.reduce((s, p) => s + p.originalFee, 0);
   const revenue = list.reduce((s, p) => s + p.fee, 0);
-  return { list: list, stats: { count: list.filter(p => p.passed.length).length, original: original, exemption: original - revenue, revenue: revenue } };
+  return { list: list, fees: feeOf, stats: { count: list.filter(p => p.passed.length).length, original: original, exemption: original - revenue, revenue: revenue } };
 }
 
 // ---------- 일정 / 시트 만들기 ----------
