@@ -1730,6 +1730,20 @@
   </div>
 
   <!-- 시설보수 세부 내용 -->
+  <!-- 접수 초기화 확인 -->
+  <div class="modal fade" id="learnResetModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header"><h6 class="modal-title fw-bold">접수 초기화</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+          <p class="small mb-2">이 학기의 신청, 안내 확인, 추첨 결과를 모두 지웁니다. 지우기 전 신청 내용은 '초기화전_날짜' 탭에 남습니다.</p>
+          <input id="learnResetPw" type="password" class="form-control" placeholder="초기화 비밀번호">
+        </div>
+        <div class="modal-footer"><button class="btn btn-light" data-bs-dismiss="modal">취소</button><button class="btn btn-danger" onclick="doLearnReset()">초기화</button></div>
+      </div>
+    </div>
+  </div>
+
   <div class="modal fade" id="repairModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
       <div class="modal-content">
@@ -5151,12 +5165,17 @@
       return url + (url.indexOf('?') === -1 ? '?' : '&') + 'term=' + encodeURIComponent(termId || '');
     }
 
-    // 접수 초기화 (비밀번호 필요). 지우기 전 신청 내용은 '초기화전_' 탭에 남음
+    // 접수 초기화: 화면 안의 창으로 확인과 비밀번호를 받음 (브라우저 기본 창은 막힐 수 있음)
     function resetLearnBtn() {
-      if (!confirm('이 학기의 신청·확인·추첨 결과를 모두 지웁니다.\n지우기 전 신청 내용은 "초기화전_..." 탭에 남습니다.\n계속할까요?')) return;
-      const pw = prompt('초기화 비밀번호를 입력해 주세요.');
-      if (pw === null) return;
+      document.getElementById('learnResetPw').value = '';
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('learnResetModal')).show();
+    }
+
+    function doLearnReset() {
+      const pw = document.getElementById('learnResetPw').value;
+      if (!pw) return toast('비밀번호를 입력해 주세요.', 'warning');
       save('resetLearnData', learnTermId(), pw).then(r => {
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('learnResetModal')).hide();
         toast('초기화했습니다.' + (r.backup ? ' 백업: ' + r.backup : ''));
         state.learnStatus = null;
         loadLearnStatus();
