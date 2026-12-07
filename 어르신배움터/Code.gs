@@ -132,13 +132,18 @@ function normalizeTime_(val) {
   return m ? String(parseInt(m[1], 10)).padStart(2, '0') + ':' + m[2] : str;
 }
 
+// 안내 문구의 특수문자를 안전하게 바꿈
+function msgEsc_(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+}
+
 // 안내 화면 (휴대폰에서도 크게 보이도록 화면 너비에 맞춤)
 function showMessage(t, s) {
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>` +
     `<body style="margin:0;font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;background:#fff;">` +
     `<div style="text-align:center;padding:12vh 6vw;">` +
-    `<h2 style="font-size:9vw;margin:0 0 4vh;line-height:1.3;">${escapeHtml_(t)}</h2>` +
-    `<p style="font-size:6vw;line-height:1.6;color:#333;white-space:pre-line;">${escapeHtml_(s)}</p></div></body></html>`;
+    `<h2 style="font-size:9vw;margin:0 0 4vh;line-height:1.3;">${msgEsc_(t)}</h2>` +
+    `<p style="font-size:6vw;line-height:1.6;color:#333;white-space:pre-line;">${msgEsc_(s)}</p></div></body></html>`;
   return HtmlService.createHtmlOutput(html).addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
