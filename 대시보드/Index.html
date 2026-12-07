@@ -864,6 +864,12 @@
                 <div class="col-6 col-md-4"><label class="form-label small">직접 입력 기준일</label><input id="ntcRefDate" type="date" class="form-control form-control-sm" oninput="updateAgeHint()"></div>
               </div>
               <div class="small mb-2" id="ntcAgeHint" style="color:#1b64da"></div>
+              <div class="row g-2 mb-2 align-items-end">
+                <div class="col-12 col-md-4"><label class="form-label small">나이 기준 방식</label><select id="ntcBirthMode" class="form-select form-select-sm"><option value="만 나이">만 나이 (기준일 기준, 위 나이 칸 사용)</option><option value="출생연도">출생연도 (아래 연도로 정함)</option></select></div>
+                <div class="col-4 col-md-2"><label class="form-label small">출생연도 시작</label><input id="ntcBirthFrom" type="number" class="form-control form-control-sm" placeholder="예) 2012"></div>
+                <div class="col-4 col-md-2"><label class="form-label small">출생연도 끝</label><input id="ntcBirthTo" type="number" class="form-control form-control-sm" placeholder="예) 2018"></div>
+                <div class="col-4 col-md-4"><label class="form-label small">접수 받기 (QR·온라인)</label><div class="form-check form-switch mt-1"><input class="form-check-input" type="checkbox" id="ntcAccept" checked><label class="form-check-label small" for="ntcAccept">켜면 접수 가능, 끄면 신청 화면이 막힘</label></div></div>
+              </div>
               <div class="row g-2 mb-2">
                 <div class="col-4"><label class="form-label small">나이 최소 (세)</label><input id="ntcAgeMin" type="number" min="0" class="form-control form-control-sm" placeholder="예) 60" oninput="updateAgeHint()"></div>
                 <div class="col-4"><label class="form-label small">나이 최대 (세)</label><input id="ntcAgeMax" type="number" min="0" class="form-control form-control-sm" placeholder="예) 120" oninput="updateAgeHint()"></div>
@@ -5299,6 +5305,10 @@
         document.getElementById('ntcMaxCourses').value = n.maxCourses || '';
         document.getElementById('ntcBenefits').value = n.benefits || '';
         document.getElementById('ntcWait').value = n.waitAllowed === false ? 'N' : 'Y';
+        document.getElementById('ntcBirthMode').value = n.birthMode || '만 나이';
+        document.getElementById('ntcBirthFrom').value = n.birthFrom || '';
+        document.getElementById('ntcBirthTo').value = n.birthTo || '';
+        document.getElementById('ntcAccept').checked = n.acceptOn !== false;
       }).catch(fail);
     }
 
@@ -5416,7 +5426,9 @@
       const data = { mode: lv('ntcMode'), period: lv('ntcPeriod'), contact: lv('ntcContact'), extra: document.getElementById('ntcExtra').value.trim(),
         ageMin: lv('ntcAgeMin'), ageMax: lv('ntcAgeMax'), maxCourses: lv('ntcMaxCourses'),
         refMode: lv('ntcRefMode'), refDate: lv('ntcRefDate'), courseStart: lv('ntcCourseStart'),
-        benefits: document.getElementById('ntcBenefits').value, waitAllowed: lv('ntcWait') !== 'N' };
+        benefits: document.getElementById('ntcBenefits').value, waitAllowed: lv('ntcWait') !== 'N',
+        birthMode: lv('ntcBirthMode'), birthFrom: lv('ntcBirthFrom'), birthTo: lv('ntcBirthTo'),
+        acceptOn: document.getElementById('ntcAccept').checked };
       save('saveLearnNotice', ctTermId, data).then(() => toast('접수 결과 안내 문구를 저장했습니다.')).catch(fail);
     }
 

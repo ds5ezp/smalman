@@ -311,6 +311,8 @@ function doGet(e) {
   if (mode === 'check' || (s.end && now > s.end)) {
     fileName = 'check';
     pageTitle = t.name + ' 신청 및 결과 조회';
+  } else if (isAcceptOff_(t)) {
+    return showMessage('접수를 잠시 쉬고 있어요', '지금은 접수를 받지 않습니다. 담당 선생님께 문의해 주세요.');
   } else if (s.start && now < s.start) {
     return showMessage('접수 준비 중', '접수 시작 전입니다. 접수 시작 후 다시 방문해 주세요.');
   } else {
@@ -408,7 +410,16 @@ function conditionsOf_(t) {
     refDate = start ? Utilities.formatDate(start, 'GMT+9', 'yyyy-MM-dd') : '';
   }
   const cond = { ageMin: min, ageMax: max, maxCourses: maxCourses, benefits: benefits, waitAllowed: waitAllowed, refDate: refDate };
-  cond.cutoffText = cutoffText_(cond);
+  // 출생연도 방식이면 '2012년 1월 1일 ~ 2018년 12월 31일 출생' 형식으로 안내
+  const bMode = txt('B16');
+  const bFrom = parseInt(txt('B17'), 10), bTo = parseInt(txt('B18'), 10);
+  if (bMode === '출생연도' && !isNaN(bFrom) && !isNaN(bTo) && bFrom <= bTo) {
+    cond.birthFrom = bFrom;
+    cond.birthTo = bTo;
+    cond.cutoffText = bFrom + '년 1월 1일 ~ ' + bTo + '년 12월 31일 출생';
+  } else {
+    cond.cutoffText = cutoffText_(cond);
+  }
   return cond;
 }
 
@@ -422,7 +433,22 @@ function countCourse_(data, hdrs, courseName) {
 }
 
 // 나이 확인 (기준일 기준 만 나이)
+// 접수 받기 스위치: 환경설정 B19 가 'OFF' 이면 접수 중지 (QR로 들어와도 신청 화면 대신 안내만 보임)
+function isAcceptOff_(t) {
+  const sh = termInfo_(t).getSheetByName(CONFIG_TAB);
+  return !!sh && String(sh.getRange('B19').getDisplayValue() || '').trim().toUpperCase() === 'OFF';
+}
+
 function checkAge_(cond, dob6) {
+  // 출생연도 방식: 출생연도가 시작~끝 사이인지만 확인 (예: 2012 ~ 2018)
+  if (cond.birthFrom && cond.birthTo) {
+    const yy = parseInt(String(dob6).slice(0, 2), 10);
+    const by = (yy > parseRef_(cond.refDate).y % 100 ? 1900 : 2000) + yy;
+    if (isNaN(by) || by < cond.birthFrom || by > cond.birthTo) {
+      throw new Error('이 배움터는 ' + cond.cutoffText + ' 신청할 수 있어요.');
+    }
+    return;
+  }
   const age = ageOf_(dob6, cond.refDate);
   if (isNaN(age) || age < cond.ageMin || age > cond.ageMax) {
     throw new Error('이 배움터는 ' + cond.cutoffText + ' 신청할 수 있어요.\n(만 ' + cond.ageMin + '세 이상' + (cond.ageMax >= 120 ? '' : ' ~ ' + cond.ageMax + '세 이하') + ', 기준일 ' + cond.refDate + ')');
@@ -579,6 +605,7 @@ function getPublicStatus(termId, courseName) {
 function submitForm(f) {
   return withLock_(() => {
     const t = getTerm_(f.term);
+    if (isAcceptOff_(t)) throw new Error('지금은 접수를 받지 않습니다. 담당 선생님께 문의해 주세요.');
     const name = String(f.name || '').trim();
     const dob = normalizeDOBString(f.dob);
     const phone = String(f.phone || '').trim();

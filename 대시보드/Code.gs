@@ -2085,7 +2085,9 @@ function getLearnNotice(termId) {
     refMode: get('B14') || '접수', refDate: get('B13'), courseStart: get('B15'),
     startDate: (function () { const v = sheet ? sheet.getRange('A2').getValue() : ''; return v instanceof Date ? Utilities.formatDate(v, 'GMT+9', 'yyyy-MM-dd') : ''; })(),
     benefits: get('B11') || '해당없음\n기초생활수급자\n차상위계층\n국가유공자\n중증장애인',
-    waitAllowed: get('B12') !== 'N' };
+    waitAllowed: get('B12') !== 'N',
+    birthMode: get('B16') === '출생연도' ? '출생연도' : '만 나이', birthFrom: get('B17'), birthTo: get('B18'),
+    acceptOn: get('B19').trim().toUpperCase() !== 'OFF' };
 }
 
 function saveLearnNotice(termId, data) {
@@ -2095,16 +2097,19 @@ function saveLearnNotice(termId, data) {
     const sheet = learnInfo_(t).getSheetByName('환경설정');
     if (!sheet) throw new Error("강좌정보 시트에 '환경설정' 탭이 없습니다.");
     const clean = v => String(v == null ? '' : v).replace(/\r/g, '').trim().slice(0, 500);
-    sheet.getRange('A4:A15').setValues([['수납기간'], ['문의'], ['추가 안내'], ['접수 방식'], ['나이 최소'], ['나이 최대'], ['최대 신청 과목 수'], ['수강료 면제 항목'], ['정원 초과 시 대기 허용'], ['나이 기준일(직접)'], ['나이 기준 방식'], ['과정 시작일']]);
+    sheet.getRange('A4:A19').setValues([['수납기간'], ['문의'], ['추가 안내'], ['접수 방식'], ['나이 최소'], ['나이 최대'], ['최대 신청 과목 수'], ['수강료 면제 항목'], ['정원 초과 시 대기 허용'], ['나이 기준일(직접)'], ['나이 기준 방식'], ['과정 시작일'], ['나이 기준 방식(출생연도)'], ['출생연도 시작'], ['출생연도 끝'], ['접수 받기(OFF=중지)']]);
     const isD = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
     const refMode = ['과정', '직접'].indexOf(data.refMode) !== -1 ? data.refMode : '접수';
     const num = v => { const n = parseInt(v, 10); return isNaN(n) || n < 0 ? '' : String(n); };
     const benefits = clean(data.benefits).split(/[,\n]/).map(x => x.trim()).filter(Boolean).join('\n');
-    sheet.getRange('B4:B15').setNumberFormat('@').setValues([
+    const year = v => { const n = parseInt(v, 10); return isNaN(n) || n < 1900 || n > 2100 ? '' : String(n); };
+    sheet.getRange('B4:B19').setNumberFormat('@').setValues([
       [clean(data.period)], [clean(data.contact)], [clean(data.extra)], [data.mode === '선착순' ? '선착순' : '추첨'],
       [num(data.ageMin)], [num(data.ageMax)], [num(data.maxCourses)],
       [benefits], [data.waitAllowed === false ? 'N' : 'Y'],
-      [isD(data.refDate)], [refMode], [isD(data.courseStart)]
+      [isD(data.refDate)], [refMode], [isD(data.courseStart)],
+      [data.birthMode === '출생연도' ? '출생연도' : '만 나이'], [year(data.birthFrom)], [year(data.birthTo)],
+      [data.acceptOn === false ? 'OFF' : '']
     ]);
     SpreadsheetApp.flush();
     log_('배움터 결과 안내 문구', t.name);
