@@ -5196,7 +5196,9 @@
         document.getElementById('lExempt').textContent = '면제 ' + won(s.finance.exemption) + ' (면제 전 ' + won(s.finance.potential) + ')';
         const need = s.courses.filter(c => c.over > 0);
         document.getElementById('lNeedLottery').textContent = need.length + '개';
-        document.getElementById('lLotteryDone').textContent = need.length ? '추첨 완료 ' + need.filter(c => c.lotteryDone).length + '개' : '';
+        document.getElementById('lLotteryDone').textContent = s.mode === '선착순'
+          ? '선착순 방식 · 대기 ' + s.courses.reduce((n, c) => n + (c.waiting || 0), 0) + '명'
+          : (need.length ? '추첨 완료 ' + need.filter(c => c.lotteryDone).length + '개' : '');
 
         document.getElementById('lDaily').innerHTML = s.daily.length ? s.daily.map(d =>
           '<div class="d-flex justify-content-between border-bottom py-1"><span>' + esc(d.date) + '</span><b>' + d.count + '명</b></div>').join('') : '<span class="text-muted">접수 없음</span>';
@@ -5209,8 +5211,8 @@
           '<div class="d-flex justify-content-between border-bottom py-1"><span>' + esc(k) + '</span><b>' + s.benefit[k] + '명</b></div>').join('') : '<span class="text-muted">면제 대상자 없음</span>';
 
         document.getElementById('lCourseRows').innerHTML = s.courses.map(c => {
-          const st = c.over ? '<span class="badge text-bg-danger">' + c.over + '명 초과</span>' : '<span class="badge text-bg-success">여유 ' + (c.quota - c.count) + '</span>';
-          const lot = c.lotteryDone ? '<span class="badge text-bg-primary">완료</span>' : (c.over ? '<span class="badge text-bg-warning">필요</span>' : '');
+          const st = c.over ? '<span class="badge text-bg-danger">' + c.over + '명 초과</span>' : c.waiting ? '<span class="badge text-bg-warning">대기 ' + c.waiting + '명</span>' :'<span class="badge text-bg-success">여유 ' + (c.quota - c.count) + '</span>';
+          const lot = s.mode === '선착순' ? '<span class="badge text-bg-secondary">선착순</span>' : c.lotteryDone ? '<span class="badge text-bg-primary">완료</span>' : (c.over ? '<span class="badge text-bg-warning">필요</span>' : '');
           return '<tr><td class="fw-bold">' + esc(c.name) + '</td><td class="small text-nowrap">' + esc(c.day) + ' ' + esc(c.time) + '</td><td class="text-end">' + c.quota +
             '</td><td class="text-end fw-bold">' + c.count + '</td><td>' + st + '</td><td class="text-end">' + c.exempt + '</td><td>' + lot + '</td></tr>';
         }).join('') || '<tr class="loading-row"><td colspan="7">강좌가 없습니다.</td></tr>';
@@ -5626,6 +5628,10 @@
 
     // ---------- 추첨 ----------
     function loadLotteryCourses() {
+      if (state.learnStatus && state.learnStatus.mode === '선착순') {
+        document.getElementById('lLotteryCourses').innerHTML = '<div class="col-12"><div class="card p-3 text-center text-muted">선착순 방식이라 추첨이 없습니다. 정원을 넘으면 대기자로 접수됩니다.</div></div>';
+        return;
+      }
       run('getLotteryCourses', learnTermId()).then(list => {
         state.lotteryCourses = list;
         document.getElementById('lLotteryCourses').innerHTML = list.length ? list.map((c, idx) =>
