@@ -5491,7 +5491,7 @@
             '</td><td class="text-nowrap">' + esc(a.phone) + '</td><td class="small">' + (a.benefit && a.benefit !== '해당없음' ? esc(a.benefit) : '') +
             '</td><td class="small">' + r.items.map(x => esc(x.c)).join('<br>') + '</td><td class="small text-end text-nowrap">' + esc(a.cancelType) + '</td></tr>';
         }
-        return '<tr><td class="small text-nowrap">' + esc(a.date) + '</td><td class="fw-bold text-nowrap">' + esc(a.name) + '</td><td>' + esc(a.dob) + '</td><td>' + esc(a.gender) +
+        return '<tr><td class="small text-nowrap">' + esc(a.date) + '</td><td class="fw-bold text-nowrap">' + esc(a.name) + (a.gradeNote ? ' <span class="badge text-bg-warning" title="' + esc(a.gradeNote) + '">학년 확인</span>' : '') + '</td><td>' + esc(a.dob) + '</td><td>' + esc(a.gender) +
           '</td><td class="text-nowrap">' + esc(a.phone) + '</td><td class="small">' + (a.benefit && a.benefit !== '해당없음' ? esc(a.benefit) : '') + '</td><td class="small">' +
           r.items.map(x => esc(x.c) + ' <button class="btn btn-sm btn-link text-danger p-0 small" onclick="cancelLearnCourseBtn(' + idx + ', ' + x.ci + ')">취소</button>').join('<br>') +
           '</td><td class="text-end"><button class="btn btn-sm btn-outline-danger text-nowrap" onclick="cancelLearn(' + idx + ')">취소</button></td></tr>';
