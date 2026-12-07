@@ -132,8 +132,21 @@ function normalizeTime_(val) {
   return m ? String(parseInt(m[1], 10)).padStart(2, '0') + ':' + m[2] : str;
 }
 
+// 안내 화면 (휴대폰에서도 크게 보이도록 화면 너비에 맞춤)
 function showMessage(t, s) {
-  return HtmlService.createHtmlOutput(`<div style="text-align:center; padding:50px; font-family:'Malgun Gothic';"><h2>${t}</h2><p>${s}</p></div>`);
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>` +
+    `<body style="margin:0;font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;background:#fff;">` +
+    `<div style="text-align:center;padding:12vh 6vw;">` +
+    `<h2 style="font-size:9vw;margin:0 0 4vh;line-height:1.3;">${escapeHtml_(t)}</h2>` +
+    `<p style="font-size:6vw;line-height:1.6;color:#333;white-space:pre-line;">${escapeHtml_(s)}</p></div></body></html>`;
+  return HtmlService.createHtmlOutput(html).addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+// 접수 중지 안내 문구: 환경설정 B20 제목, B21 문구 (비우면 기본 문구)
+function pauseMsg_(t) {
+  const sh = termInfo_(t).getSheetByName(CONFIG_TAB);
+  const get = a1 => sh ? String(sh.getRange(a1).getDisplayValue() || '').trim() : '';
+  return { title: get('B20') || '접수를 잠시 쉬고 있어요', text: get('B21') || '지금은 접수를 받지 않습니다. 담당 선생님께 문의해 주세요.' };
 }
 
 function include(filename) {
@@ -312,7 +325,8 @@ function doGet(e) {
     fileName = 'check';
     pageTitle = t.name + ' 신청 및 결과 조회';
   } else if (isAcceptOff_(t)) {
-    return showMessage('접수를 잠시 쉬고 있어요', '지금은 접수를 받지 않습니다. 담당 선생님께 문의해 주세요.');
+    const pm = pauseMsg_(t);
+    return showMessage(pm.title, pm.text);
   } else if (s.start && now < s.start) {
     return showMessage('접수 준비 중', '접수 시작 전입니다. 접수 시작 후 다시 방문해 주세요.');
   } else {
