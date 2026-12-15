@@ -62,6 +62,7 @@ try {
   $items = @($rss.rss.channel.item | Select-Object -First $MaxItems)
   Write-Log ("RSS 글 {0}개 확인" -f $items.Count)
 
+  $list = New-Object System.Collections.ArrayList
   foreach ($item in $items) {
     # 글 하나가 실패해도 나머지 글은 계속 처리
     try {
@@ -80,9 +81,23 @@ try {
         }
       }
       Write-Log ("[{0}] 사진 주소 {1}개 찾음" -f $folderName, $urls.Count)
-      if ($urls.Count -eq 0) { continue }
 
+      # 사진이 없는 글도 폴더를 만들고 목록에 넣음 (로비에 글 내용이 나오도록)
       [System.IO.Directory]::CreateDirectory($folder) | Out-Null
+
+      # 글 본문을 텍스트로 정리해서 목록 파일에 넣음
+      $plain = [System.Net.WebUtility]::HtmlDecode([regex]::Replace($html, '<[^>]+>', ' '))
+      $plain = (($plain -replace '[ \t]+', ' ') -replace '(\s*\r?\n\s*){2,}', "`n").Trim()
+      if ($plain.Length -gt 2000) { $plain = $plain.Substring(0, 2000) }
+      $list.Add([pscustomobject]@{
+        date   = $date
+        title  = $title
+        link   = [string]$item.link
+        body   = $plain
+        photos = $urls.Count
+      }) | Out-Null
+
+      if ($urls.Count -eq 0) { continue }
 
       $n = 0
       foreach ($u in $urls) {
@@ -101,6 +116,10 @@ try {
       Write-Log ("글 처리 실패: {0}" -f $_.Exception.Message)
     }
   }
+  # 로비 화면용 목록 파일 (글 날짜·제목·본문·링크). 행사 사진 폴더 안에 저장되어 구글 드라이브로 함께 올라감
+  $json = ConvertTo-Json -InputObject @($list) -Depth 4
+  [System.IO.File]::WriteAllText([System.IO.Path]::Combine($DestRoot, '행사목록.json'), $json, (New-Object System.Text.UTF8Encoding $false))
+  Write-Log ("행사목록.json {0}건 저장" -f $list.Count)
   Write-Log '완료'
 } catch {
   Write-Log ("오류: {0}" -f $_.Exception.Message)

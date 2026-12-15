@@ -711,10 +711,39 @@ function testWpMedia() {
   console.log('사진 주소 ' + urls.length + '개 찾음: ' + urls.join(' , '));
 }
 
+// PC 수집 스크립트가 행사 사진 폴더에 저장한 '행사목록.json' (날짜·제목·본문·링크, 사진 없는 글 포함)
+function readEventListFromDrive_(limit) {
+  try {
+    const files = DriveApp.getFolderById(EVENT_PHOTO_FOLDER_ID).getFilesByName('행사목록.json');
+    if (!files.hasNext()) return [];
+    const text = files.next().getBlob().getDataAsString('UTF-8').replace(/^﻿/, '');
+    const list = JSON.parse(text);
+    if (!Array.isArray(list)) return [];
+    return list
+      .filter(x => x && x.title)
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+      .slice(0, limit)
+      .map(x => ({
+        title: String(x.title),
+        date: String(x.date || '').replace(/-/g, '.'),
+        link: String(x.link || ''),
+        body: String(x.body || ''),
+        summary: '',
+        images: [],
+        fromDrive: true
+      }));
+  } catch (e) {
+    console.error('행사목록.json 읽기 실패: ' + e.message);
+    return [];
+  }
+}
+
 function getEventBoardSlides() {
   const eventSlides = [];
   try {
-    fetchEventFeed_(4).forEach(item => {
+    // 목록: 드라이브의 행사목록.json (최신순) → 없으면 기존 시트(홈페이지행사)
+    const posts = readEventListFromDrive_(4);
+    (posts.length ? posts : fetchEventFeed_(4)).forEach(item => {
       const title = decodeHtmlEntities(item.title || '복지관 행사 소식');
 
       const cleanDesc = decodeHtmlEntities((item.body || item.summary).replace(/<[^>]*>?/gm, ''))
@@ -734,7 +763,7 @@ function getEventBoardSlides() {
       const drivePhotos = eventPhotosFromDrive_(title);
       const srcs = drivePhotos.length
         ? drivePhotos
-        : (sheetImgs.length ? sheetImgs : fetchPostImages_(uid)).filter(isEventPhoto);
+        : (sheetImgs.length ? sheetImgs : (item.fromDrive ? [] : fetchPostImages_(uid))).filter(isEventPhoto);
       srcs.forEach(src => {
         const url = drivePhotos.length ? src : toDisplayImageUrl(getCleanWpImageUrl(src));
         if (url && imgUrls.indexOf(url) === -1) {
