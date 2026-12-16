@@ -326,12 +326,16 @@ function doGet(e) {
   const s = scheduleOf_(t);
   const now = new Date();
   let fileName, pageTitle;
+  let offNotice = null;
   if (mode === 'check' || (s.end && now > s.end)) {
     fileName = 'check';
     pageTitle = t.name + ' 신청 및 결과 조회';
   } else if (isAcceptOff_(t)) {
-    const pm = pauseMsg_(t);
-    return showMessage(pm.title, pm.text);
+    // 접수 중지(마감)여도 이미 신청한 사람은 결과 확인과 강좌 취소를 할 수 있게 조회 화면을 보여 줌
+    // 신청 자체는 서버에서 막혀 있음 (submitForm)
+    fileName = 'check';
+    pageTitle = t.name + ' 신청 및 결과 조회';
+    offNotice = pauseMsg_(t);
   } else if (s.start && now < s.start) {
     return showMessage('접수 준비 중', '접수 시작 전입니다. 접수 시작 후 다시 방문해 주세요.');
   } else {
@@ -344,6 +348,7 @@ function doGet(e) {
   template.termName = t.name;
   // 대상(어르신·성인·아동)을 처음부터 넣어서, 화면이 기본값(어르신)으로 잠깐 보이지 않게 함
   template.groupName = t.group || '어르신';
+  template.offNotice = offNotice;
   const webAppUrl = s.appUrl || ScriptApp.getService().getUrl();
   const html = template.evaluate().getContent().replace(/__WEB_APP_URL__/g, webAppUrl);
 

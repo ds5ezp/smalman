@@ -44,6 +44,7 @@
       cursor: pointer; margin-top: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.05);
     }
     .hidden { display: none !important; }
+    .off-notice { background: #fff4e5; border: 1px solid #f5b54a; border-radius: 12px; padding: 14px 16px; margin: 12px 0; font-size: 15px; line-height: 1.5; }
   </style>
 </head>
 <body>
@@ -51,6 +52,9 @@
 <div class="page">
   <h1 class="title"><?= termName ?> 신청 및 결과 조회</h1>
   <p class="subtitle">신청할 때 입력한 성명, 생년월일, 연락처를 적어 주세요.</p>
+  <? if (offNotice) { ?>
+  <div class="off-notice"><b><?= offNotice.title ?></b><br><?= offNotice.text ?><br><span style="font-size:13px;color:#7a4b00">지금은 새로 신청할 수 없지만, 이미 신청한 강좌는 조회와 취소를 할 수 있어요.</span></div>
+  <? } ?>
 
   <section class="card">
     <div class="field"><label class="label" for="name">성명</label><input type="text" id="name" class="input" placeholder="실명"></div>
