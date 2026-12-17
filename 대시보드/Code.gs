@@ -1696,7 +1696,8 @@ function getLearnWinners(termId) {
   const form = learnForm_(t);
   const feeOf = {};
   const noticeOf = {};
-  learnCourses_(learnInfo_(t), t).forEach(c => { feeOf[c.name] = c.fee; noticeOf[c.name] = c.notice; });
+  const quotaOf = {};
+  learnCourses_(learnInfo_(t), t).forEach(c => { feeOf[c.name] = c.fee; noticeOf[c.name] = c.notice; quotaOf[c.name] = c.quota; });
   // 안내 확인 기록 (신청 시트의 '안내확인' 탭: 확인시각, 성명, 생년월일, 연락처, 강좌)
   const ackMap = {};
   const ackSh = form.getSheetByName('안내확인');
@@ -1712,8 +1713,22 @@ function getLearnWinners(termId) {
     if (s.getName().indexOf('결과_') === 0) results[s.getName().replace('결과_', '').trim()] = s.getDataRange().getValues();
   });
 
+  // 선착순: 결과 탭이 없으므로 신청 시각 순서로 정원 안은 합격, 밖은 대기 (접수 앱의 순번 계산과 같음)
+  const apps = learnApplicants_(form, t);
+  const firstCome = learnModeOf_(t) === '선착순';
+  const posOf = {}; // 강좌명 → { 행 번호: 순서(0부터) }
+  if (firstCome) {
+    const tsOf = a => (a.ts ? a.ts.getTime() : Number.MAX_SAFE_INTEGER);
+    Object.keys(quotaOf).forEach(cn => {
+      posOf[cn] = {};
+      apps.filter(a => a.courses.indexOf(cn) !== -1)
+        .sort((x, y) => tsOf(x) - tsOf(y))
+        .forEach((a, i) => { posOf[cn][a.row] = i; });
+    });
+  }
+
   const people = {};
-  learnApplicants_(form, t).forEach(a => {
+  apps.forEach(a => {
     const key = learnNormName_(a.name) + '_' + learnNormDob_(a.dob) + '_' + learnPhoneKey_(a.phone);
     if (!people[key]) people[key] = { key: key, name: a.name, dob: a.dob, phone: a.phone, benefit: a.benefit, passed: [], waiting: [], fee: 0 };
     const p = people[key];
@@ -1721,7 +1736,10 @@ function getLearnWinners(termId) {
       // 결과 탭이 없으면 정원 안이라 추첨 없이 합격, 있는데 명단에 없으면 탈락
       let status = '비추첨';
       const lr = results[cn.substring(0, 15)];
-      if (lr) {
+      if (firstCome && posOf[cn] && posOf[cn][a.row] !== undefined) {
+        const pos = posOf[cn][a.row], q = quotaOf[cn];
+        status = pos < q ? '합격자' : '대기자(' + (pos - q + 1) + '번)';
+      } else if (lr) {
         status = '탈락';
         for (let j = 1; j < lr.length; j++) {
           if (learnNormName_(lr[j][1]) === learnNormName_(a.name) && learnNormDob_(lr[j][2]) === learnNormDob_(a.dob)) { status = String(lr[j][4] || '').trim(); break; }
