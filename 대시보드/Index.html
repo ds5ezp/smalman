@@ -1731,6 +1731,19 @@
 
   <!-- 시설보수 세부 내용 -->
   <!-- 접수 초기화 확인 -->
+  <div class="modal fade" id="learnCancelModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title" id="learnCancelTitle">접수 취소</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+          <label class="form-label small fw-bold" for="learnCancelReason">취소 사유 (필수)</label>
+          <textarea id="learnCancelReason" class="form-control" rows="3" placeholder="예) 본인 요청, 수납 기간 미납"></textarea>
+          <div class="small text-muted mt-2">취소 내용은 백업대장에 남고, 대기자가 올라가면 승계 기록에 남아 어르신 결과 화면에 안내됩니다.</div>
+        </div>
+        <div class="modal-footer"><button class="btn btn-light" data-bs-dismiss="modal">닫기</button><button class="btn btn-danger" onclick="doLearnCancel()">취소 처리</button></div>
+      </div>
+    </div>
+  </div>
   <div class="modal fade" id="learnResetModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
@@ -3626,6 +3639,7 @@
         }
         if (bx.status === 'fulfilled') {
           bx.value.learnDeadline.forEach(l => chip('btn-danger', l.name + ' 접수 마감 D-' + l.days, 'learn'));
+          if (bx.value.learnPromo) chip('btn-warning', '배움터 대기 승계 ' + bx.value.learnPromo + '건 (최근 3일)', 'learn');
           if (bx.value.staffUnwritten) chip('btn-warning', '월례회 미작성 ' + bx.value.staffUnwritten + '명', 'meeting');
         }
         const el = document.getElementById('actionBanner');
@@ -5587,22 +5601,38 @@
       const a = state.learnList[idx];
       const course = a && a.courses[ci];
       if (!course) return;
-      if (!confirm(a.name + ' (' + a.dob + ') 님의 "' + course + '" 강좌만 취소할까요?\n다른 강좌 신청은 그대로 남습니다.\n\n원래 내용은 백업대장 탭에 남습니다.')) return;
-      save('cancelLearnCourse', a.row, course, a.name, a.dob, learnTermId()).then(list => {
+      askCancelReason(a.name + ' (' + a.dob + ') 님의 "' + course + '" 강좌 취소', 'cancelLearnCourse', [a.row, course, a.name, a.dob, learnTermId()], list => {
         state.learnList = list;
         renderLearnList();
-        toast('"' + course + '" 강좌를 취소했습니다.');
-      }).catch(fail);
+        toast('"' + course + '" 강좌를 취소했습니다. 대기자가 있으면 자동으로 올라갑니다.');
+      });
+    }
+
+    // 취소 사유를 받는 창 (취소 기록과 승계 기록에 남음)
+    let pendingCancel = null;
+    function askCancelReason(title, action, args, done) {
+      pendingCancel = { action: action, args: args, done: done };
+      document.getElementById('learnCancelTitle').textContent = title;
+      document.getElementById('learnCancelReason').value = '';
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('learnCancelModal')).show();
+    }
+    function doLearnCancel() {
+      const reason = document.getElementById('learnCancelReason').value.trim();
+      if (!reason) { toast('취소 사유를 입력해 주세요.'); return; }
+      const p = pendingCancel;
+      if (!p) return;
+      pendingCancel = null;
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('learnCancelModal')).hide();
+      save(p.action, ...p.args, reason).then(p.done).catch(fail);
     }
 
     function cancelLearn(idx) {
       const a = state.learnList[idx];
-      if (!confirm(a.name + ' (' + a.dob + ') 님의 접수를 취소할까요?\n신청 강좌: ' + a.courses.join(', ') + '\n\n원래 내용은 백업대장 탭에 남습니다.')) return;
-      save('cancelLearnApplicant', a.row, a.name, a.dob, learnTermId()).then(list => {
+      askCancelReason(a.name + ' (' + a.dob + ') 님의 접수 취소 (신청 강좌: ' + a.courses.join(', ') + ')', 'cancelLearnApplicant', [a.row, a.name, a.dob, learnTermId()], list => {
         state.learnList = list;
         renderLearnList();
-        toast('접수를 취소했습니다.');
-      }).catch(fail);
+        toast('접수를 취소했습니다. 대기자가 있으면 자동으로 올라갑니다.');
+      });
     }
 
     // ---------- 접수 링크 · QR ----------

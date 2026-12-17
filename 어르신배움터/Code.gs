@@ -84,8 +84,83 @@ function scheduleOf_(t) {
     start: at('A2'),
     end: at('B2'),
     result: at('C2'),
-    appUrl: config ? String(config.getRange('D2').getValue()).trim() : ''
+    appUrl: config ? String(config.getRange('D2').getValue()).trim() : '',
+    // 수납 시작일 (환경설정 E2). 이 날 이후에는 본인이 취소할 수 없음
+    pay: at('E2')
   };
+}
+
+// 본인 취소 가능 여부: 수납 시작일(E2)이 있으면 그 전까지, 없으면 접수 마감일(B2)까지
+function cancelClosed_(s) {
+  const now = new Date();
+  if (s.pay) return now >= s.pay;
+  return !!(s.end && now > s.end);
+}
+
+// 승계 기록 (대기 → 접수완료로 자동 올라간 사람). 신청 자료 파일 안 '승계기록' 탭
+const PROMO_TAB = '승계기록';
+
+function promoSheet_(t) {
+  const ss = termForm_(t);
+  let sh = ss.getSheetByName(PROMO_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(PROMO_TAB);
+    sh.appendRow(['기록시각', '강좌', '성명', '생년월일', '연락처', '사유', '확인시각']);
+  }
+  return sh;
+}
+
+// 취소 전·후 강좌 순번을 비교해서, 대기였던 사람이 접수완료가 된 경우만 기록
+function logPromotions_(t, course, before, after, reason) {
+  const waiting = {};
+  before.forEach(it => { if (!it.cancelled && it.status === '대기') waiting[it.ts + '|' + it.name + '|' + it.dob] = true; });
+  const promoted = after.filter(it => !it.cancelled && it.status === '접수완료' && waiting[it.ts + '|' + it.name + '|' + it.dob]);
+  if (!promoted.length) return 0;
+  const sh = promoSheet_(t);
+  const now = new Date();
+  promoted.forEach(it => sh.appendRow([now, course, it.name, "'" + it.dob, "'" + it.phone, reason, '']));
+  return promoted.length;
+}
+
+// 결과 화면: 이 사람에게 아직 확인하지 않은 승계 알림
+function getPromotionNotices(name, dob, phone, termId) {
+  try {
+    const t = getTerm_(termId);
+    const data = promoSheet_(t).getDataRange().getValues();
+    const sName = normalizeName(name), sDob = normalizeDOBString(dob), sPhone = digitsOf_(phone);
+    const items = [];
+    for (let i = 1; i < data.length; i++) {
+      if (data[i][6]) continue;
+      if (normalizeName(data[i][2]) !== sName) continue;
+      if (normalizeDOBString(data[i][3]) !== sDob) continue;
+      if (digitsOf_(data[i][4]) !== sPhone) continue;
+      items.push({ row: i + 1, course: String(data[i][1]) });
+    }
+    return { success: true, items: items };
+  } catch (e) {
+    return { success: false, items: [], msg: e.message };
+  }
+}
+
+// 승계 알림 확인: 같은 사람의 미확인 기록에만 확인 시각을 넣음
+function ackPromotionNotices(name, dob, phone, termId) {
+  try {
+    const t = getTerm_(termId);
+    const sh = promoSheet_(t);
+    const data = sh.getDataRange().getValues();
+    const sName = normalizeName(name), sDob = normalizeDOBString(dob), sPhone = digitsOf_(phone);
+    const now = new Date();
+    for (let i = 1; i < data.length; i++) {
+      if (data[i][6]) continue;
+      if (normalizeName(data[i][2]) !== sName) continue;
+      if (normalizeDOBString(data[i][3]) !== sDob) continue;
+      if (digitsOf_(data[i][4]) !== sPhone) continue;
+      sh.getRange(i + 1, 7).setValue(now);
+    }
+    return { success: true };
+  } catch (e) {
+    return { success: false, msg: e.message };
+  }
 }
 
 // ==========================================
@@ -921,8 +996,8 @@ function deleteApplicantByVerification(name, dob, phone, termId) {
     return withLock_(() => {
       const t = getTerm_(termId);
       const s = scheduleOf_(t);
-      if (s.end && new Date() > s.end) {
-        return { success: false, msg: '접수 마감 후에는 취소할 수 없습니다.' };
+      if (cancelClosed_(s)) {
+        return { success: false, msg: s.pay ? '수납 시작 후에는 본인이 취소할 수 없습니다. 담당 선생님께 문의해 주세요.' : '접수 마감 후에는 취소할 수 없습니다.' };
       }
       if (!PHONE_RE.test(String(phone || '').trim())) {
         return { success: false, msg: '연락처를 010-0000-0000 형식으로 입력해 주세요.' };
@@ -936,9 +1011,16 @@ function deleteApplicantByVerification(name, dob, phone, termId) {
         return { success: false, msg: '❌ 신청 내역을 찾을 수 없습니다. 입력 정보를 다시 확인해 주세요.' };
       }
 
+      // 지우기 전에 이 사람이 신청한 강좌별 순번을 기억해 둠 (대기자 승계 기록용)
+      const courseList = [];
+      rows.forEach(r => rowCourses_(data[r - 1], hdrs).forEach(c => { if (courseList.indexOf(c) === -1) courseList.push(c); }));
+      const beforeMap = {};
+      courseList.forEach(c => { beforeMap[c] = courseQueue_(t, c); });
+
       // 취소 기록을 먼저 남기고, 아래 행부터 지움 (행 번호가 밀리지 않게)
       rows.forEach(r => moveOldDataToBackup(sheet, r, '본인직접취소'));
       rows.slice().reverse().forEach(r => sheet.deleteRow(r));
+      courseList.forEach(c => logPromotions_(t, c, beforeMap[c], courseQueue_(t, c), '본인취소(전체)'));
       return { success: true, msg: '✅ 접수가 취소되었습니다. 접수 순번은 취소 기록으로 남아요.' };
     });
   } catch (e) {
@@ -994,8 +1076,8 @@ function cancelCourseByVerification(name, dob, phone, courseName, termId) {
     return withLock_(() => {
       const t = getTerm_(termId);
       const s = scheduleOf_(t);
-      if (s.end && new Date() > s.end) {
-        return { success: false, msg: '접수 마감 후에는 취소할 수 없습니다.' };
+      if (cancelClosed_(s)) {
+        return { success: false, msg: s.pay ? '수납 시작 후에는 본인이 취소할 수 없습니다. 담당 선생님께 문의해 주세요.' : '접수 마감 후에는 취소할 수 없습니다.' };
       }
       if (!PHONE_RE.test(String(phone || '').trim())) {
         return { success: false, msg: '연락처를 010-0000-0000 형식으로 입력해 주세요.' };
@@ -1009,7 +1091,9 @@ function cancelCourseByVerification(name, dob, phone, courseName, termId) {
       if (!rows.length) {
         return { success: false, msg: '❌ 취소할 강좌를 찾을 수 없습니다. 새로고침 후 다시 시도해 주세요.' };
       }
+      const beforeQueue = courseQueue_(t, cname);
       removeCourseFromRows_(sheet, hdrs, data, rows, cname, '본인직접취소(' + cname + ')');
+      logPromotions_(t, cname, beforeQueue, courseQueue_(t, cname), '본인취소');
       return { success: true, msg: '✅ "' + cname + '" 강좌 접수를 취소했습니다. 다른 강좌 신청은 그대로예요.' };
     });
   } catch (e) {

@@ -1471,8 +1471,9 @@ function learnBackupRow_(sheet, row, type) {
 }
 
 // 신청 한 건에서 강좌 한 개만 취소 (나머지 강좌는 유지). 강좌가 하나도 안 남으면 그 행을 지움
-function cancelLearnCourse(row, courseName, name, dob, termId) {
+function cancelLearnCourse(row, courseName, name, dob, termId, reason) {
   requireUser_();
+  const why = learnReasonOk_(reason);
   return withLock_(() => {
     const t = getLearnTerm_(termId);
     const form = learnForm_(t);
@@ -1483,6 +1484,8 @@ function cancelLearnCourse(row, courseName, name, dob, termId) {
     }
     const cname = String(courseName || '').trim();
     if (target.courses.indexOf(cname) === -1) throw new Error('이 신청에 해당 강좌가 없습니다.');
+    const info = learnInfo_(t);
+    const beforeQueue = learnQueueSnapshot_(form, t, info, cname);
 
     const lastCol = sheet.getLastColumn();
     const hdrs = sheet.getRange(1, 1, 1, lastCol).getDisplayValues()[0].map(x => String(x).trim());
@@ -1509,7 +1512,7 @@ function cancelLearnCourse(row, courseName, name, dob, termId) {
       backup = ss.insertSheet(LEARN_BACKUP_SHEET);
       backup.appendRow(['백업일시', '변경구분'].concat(hdrs));
     }
-    backup.appendRow([fmt_(new Date(), 'yyyy-MM-dd HH:mm:ss'), '관리자강좌취소(대시보드) ' + cname].concat(backupRow));
+    backup.appendRow([fmt_(new Date(), 'yyyy-MM-dd HH:mm:ss'), '관리자강좌취소(대시보드) ' + cname + ' 사유: ' + why].concat(backupRow));
 
     if (remain === 0) {
       sheet.deleteRow(target.row);
@@ -1518,13 +1521,15 @@ function cancelLearnCourse(row, courseName, name, dob, termId) {
         if (newRow[i] !== String(vals[i] || '')) sheet.getRange(target.row, i + 1).setValue(newRow[i]);
       });
     }
+    learnLogPromotions_(form, cname, beforeQueue, learnQueueSnapshot_(form, t, info, cname), '관리자 취소: ' + why);
     log_('배움터 강좌 취소', t.name + ' / ' + target.name + ' (' + target.dob + ') ' + cname);
     return getLearnApplicants(t.id);
   });
 }
 
-function cancelLearnApplicant(row, name, dob, termId) {
+function cancelLearnApplicant(row, name, dob, termId, reason) {
   requireUser_();
+  const why = learnReasonOk_(reason);
   return withLock_(() => {
     const t = getLearnTerm_(termId);
     const form = learnForm_(t);
@@ -1533,11 +1538,69 @@ function cancelLearnApplicant(row, name, dob, termId) {
     if (!target || learnNormName_(target.name) !== learnNormName_(name) || learnNormDob_(target.dob) !== learnNormDob_(dob)) {
       throw new Error('그 사이에 명단이 바뀌었습니다. 새로고침 후 다시 시도해 주세요.');
     }
-    learnBackupRow_(sheet, target.row, '관리자접수취소(대시보드)');
+    const info = learnInfo_(t);
+    const beforeMap = {};
+    target.courses.forEach(c => { beforeMap[c] = learnQueueSnapshot_(form, t, info, c); });
+    learnBackupRow_(sheet, target.row, '관리자접수취소(대시보드) 사유: ' + why);
     sheet.deleteRow(target.row);
+    target.courses.forEach(c => learnLogPromotions_(form, c, beforeMap[c], learnQueueSnapshot_(form, t, info, c), '관리자 취소: ' + why));
     log_('배움터 접수 취소', t.name + ' / ' + target.name + ' (' + target.dob + ') ' + target.courses.join(', '));
     return getLearnApplicants(t.id);
   });
+}
+
+// ---------- 대기 승계 기록 (취소로 대기자가 정원 안에 들어오면 기록 → 배움터 결과 화면에서 알려 줌) ----------
+const LEARN_PROMO_TAB = '승계기록';
+
+function learnReasonOk_(reason) {
+  const r = String(reason || '').trim();
+  if (!r) throw new Error('취소 사유를 입력해 주세요.');
+  return r;
+}
+
+function learnPromoSheet_(form) {
+  let sh = form.getSheetByName(LEARN_PROMO_TAB);
+  if (!sh) {
+    sh = form.insertSheet(LEARN_PROMO_TAB);
+    sh.appendRow(['기록시각', '강좌', '성명', '생년월일', '연락처', '사유', '확인시각']);
+  }
+  return sh;
+}
+
+// 강좌의 현재 신청 순서 (취소한 사람은 빠짐). 정원 밖이면 대기
+function learnQueueSnapshot_(form, t, info, courseName) {
+  const course = learnCourses_(info, t).find(c => c.name === courseName);
+  const quota = course ? course.quota : 0;
+  return learnApplicants_(form, t)
+    .filter(a => a.ts && a.courses.indexOf(courseName) !== -1)
+    .sort((a, b) => a.ts - b.ts)
+    .map((a, i) => ({
+      key: a.ts.getTime() + '|' + learnNormName_(a.name) + '|' + learnNormDob_(a.dob),
+      waiting: i >= quota,
+      name: a.name,
+      dob: a.dob,
+      phone: a.phone
+    }));
+}
+
+// 취소 전에는 대기였고, 취소 후 정원 안으로 들어온 사람만 기록
+function learnLogPromotions_(form, courseName, before, after, reason) {
+  const waited = {};
+  before.forEach(x => { if (x.waiting) waited[x.key] = true; });
+  const promoted = after.filter(x => !x.waiting && waited[x.key]);
+  if (!promoted.length) return 0;
+  const sh = learnPromoSheet_(form);
+  const now = new Date();
+  promoted.forEach(x => sh.appendRow([now, courseName, x.name, "'" + x.dob, "'" + x.phone, reason, '']));
+  return promoted.length;
+}
+
+// 최근 3일 안의 승계 기록 수 (처리할 일 띠에 표시)
+function learnPromoRecent_(t) {
+  const sh = learnForm_(t).getSheetByName(LEARN_PROMO_TAB);
+  if (!sh || sh.getLastRow() < 2) return 0;
+  const since = Date.now() - 3 * 86400000;
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().filter(r => r[0] instanceof Date && r[0].getTime() >= since).length;
 }
 
 // ---------- 추첨 ----------
@@ -3199,9 +3262,12 @@ function getBandExtras() {
       // 한 학기 설정이 잘못되어도 나머지 항목은 계속 확인
     }
   });
+  let learnPromo = 0;
+  listLearnTerms_().forEach(t => { try { learnPromo += learnPromoRecent_(getLearnTerm_(t.id)); } catch (e) {} });
   const home = getHomeSummary();
   return {
     learnDeadline: learnDeadline,
+    learnPromo: learnPromo,
     staffUnwritten: Math.max(0, (home.teamTotal || 0) - (home.staffWritten || 0)),
     staffTotal: home.teamTotal || 0
   };

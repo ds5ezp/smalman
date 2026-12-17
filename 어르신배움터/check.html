@@ -44,7 +44,8 @@
       cursor: pointer; margin-top: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.05);
     }
     .hidden { display: none !important; }
-    .off-notice { background: #fff4e5; border: 1px solid #f5b54a; border-radius: 12px; padding: 14px 16px; margin: 12px 0; font-size: 15px; line-height: 1.5; }
+    .promo-notice { background: #e8f1ff; border: 1px solid #3182f6; border-radius: 12px; padding: 14px 16px; margin: 0 0 12px; font-size: 15px; line-height: 1.5; }
+    .off-notice {background: #fff4e5; border: 1px solid #f5b54a; border-radius: 12px; padding: 14px 16px; margin: 12px 0; font-size: 15px; line-height: 1.5; }
   </style>
 </head>
 <body>
@@ -93,6 +94,32 @@
     window.top.location.href = '__WEB_APP_URL__?term=' + encodeURIComponent(TERM);
   }
 
+  // 대기에서 접수완료로 올라간 강좌가 있으면 결과 맨 위에 알림을 보여 줌 (확인 누르면 다시 안 보임)
+  function loadPromotionNotices(name, dob, phone) {
+    google.script.run
+      .withSuccessHandler(res => {
+        if (!res || !res.success || !res.items || !res.items.length) return;
+        const box = document.createElement('div');
+        box.className = 'promo-notice';
+        const title = document.createElement('b');
+        title.textContent = '대기에서 접수완료로 올라갔어요';
+        const body = document.createElement('div');
+        body.textContent = res.items.map(i => i.course).join(', ') + ' 강좌에 자리가 생겼습니다. 아래 결과에서 확인해 주세요.';
+        const ok = document.createElement('button');
+        ok.type = 'button';
+        ok.className = 'btn-ghost';
+        ok.textContent = '확인했어요';
+        ok.onclick = () => {
+          google.script.run
+            .withSuccessHandler(() => box.remove())
+            .ackPromotionNotices(name, dob, phone, TERM);
+        };
+        box.append(title, body, ok);
+        document.getElementById('displayArea').prepend(box);
+      })
+      .getPromotionNotices(name, dob, phone, TERM);
+  }
+
   function search() {
     const name = document.getElementById('name').value.trim();
     const dob = document.getElementById('dob').value.trim();
@@ -113,6 +140,7 @@
         document.getElementById('displayArea').classList.remove('hidden');
         window.rvCtx = { phone: phone };
         renderUnifiedResultUI(data, name, dob, false);
+        loadPromotionNotices(name, dob, phone);
       })
       .withFailureHandler(err => {
         btn.textContent = '결과 확인하기';
