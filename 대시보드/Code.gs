@@ -1318,11 +1318,13 @@ function learnSchedule_(info) {
 }
 
 // 강좌의 나이: 생년월일 앞 2자리 기준
-function learnAgeGroup_(dob) {
+// 어르신 학기는 출생연도를 1900년대로 봄 (1925년생이 2025년생으로 잡혀 '60세 미만'에 들어가지 않게)
+function learnAgeGroup_(dob, group) {
   const yy = parseInt(String(dob || '').replace(/[^0-9]/g, '').substring(0, 2), 10);
   if (isNaN(yy)) return '';
   const thisYear = new Date().getFullYear();
-  const age = thisYear - (yy > thisYear % 100 ? 1900 + yy : 2000 + yy);
+  const born = (group || '어르신') === '어르신' ? 1900 + yy : (yy > thisYear % 100 ? 1900 + yy : 2000 + yy);
+  const age = thisYear - born;
   return age >= 90 ? '90대 이상' : age >= 80 ? '80대' : age >= 70 ? '70대' : age >= 60 ? '60대' : '60세 미만';
 }
 
@@ -1353,7 +1355,7 @@ function getLearnStatus(termId) {
 
   apps.forEach(a => {
     if (a.gender.indexOf('남') === 0) gender['남']++; else if (a.gender.indexOf('여') === 0) gender['여']++;
-    const g = learnAgeGroup_(a.dob);
+    const g = learnAgeGroup_(a.dob, t.group);
     if (g) ages[g]++;
     const exempt = learnIsExempt_(a.benefit);
     const b = exempt ? a.benefit : '일반';
@@ -2139,6 +2141,8 @@ function createLearnTerm(data) {
     const cfg = infoSs.insertSheet('환경설정');
     cfg.getRange(1, 1, 1, 4).setValues([['접수시작', '접수마감', '결과발표', '신청화면주소']]).setFontWeight('bold');
     cfg.getRange(2, 1, 1, 4).setValues([[s, e, r, learnSchedule_(baseInfo).appUrl]]);
+    // 접수 방식은 지금 사용 중인 학기와 같게 넣어 둠 (비워 두면 안내 설정을 저장하기 전까지 추첨으로 동작함)
+    cfg.getRange('A7:B7').setValues([['접수 방식', learnModeOf_(base)]]);
 
     infoSs.insertSheet(jobTab).getRange(1, 1, 1, LEARN_JOB_HEADERS.length).setValues([LEARN_JOB_HEADERS]).setFontWeight('bold');
     infoSs.insertSheet(LEARN_RESTRICT_TAB);
@@ -2195,6 +2199,7 @@ function resetLearnData(termId, password) {
     }
     clearBody(form.getSheetByName('안내확인'));
     clearBody(form.getSheetByName('★접수변경_백업대장'));
+    clearBody(form.getSheetByName(LEARN_PROMO_TAB)); // 시험 때 생긴 '대기 → 접수완료' 알림이 남지 않게
     form.getSheets().forEach(s => { if (s.getName().indexOf('결과_') === 0) form.deleteSheet(s); });
     SpreadsheetApp.flush();
     log_('배움터 접수 초기화', t.name + ' / 백업 ' + stamp);
