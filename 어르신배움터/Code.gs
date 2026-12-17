@@ -85,12 +85,20 @@ function scheduleOf_(t) {
     end: at('B2'),
     result: at('C2'),
     appUrl: config ? String(config.getRange('D2').getValue()).trim() : '',
-    // 수납 시작일 (환경설정 E2). 이 날 이후에는 본인이 취소할 수 없음
-    pay: at('E2')
+    // 수납 시작일 (환경설정 B4 수납기간의 첫 날짜). 이 날 0시 이후에는 본인이 취소할 수 없음
+    pay: payStartOf_(config)
   };
 }
 
-// 본인 취소 가능 여부: 수납 시작일(E2)이 있으면 그 전까지, 없으면 접수 마감일(B2)까지
+// 수납 시작일: 환경설정 B4 수납기간 문구의 첫 날짜 0시 (예: "2027. 1. 4.(월) ~ 1. 6.(수)" → 1/4 0시)
+// 이 시각부터 본인 취소가 막히므로, 취소는 수납 시작 전날까지 가능. 날짜를 못 읽으면 null (접수 마감까지 취소)
+function payStartOf_(config) {
+  const txt = config ? String(config.getRange('B4').getDisplayValue() || '') : '';
+  const m = txt.match(/(\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})/);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3], 0, 0, 0) : null;
+}
+
+// 본인 취소 가능 여부: 수납 시작일(B4 기준)이 있으면 그 전날까지, 없으면 접수 마감일(B2)까지
 function cancelClosed_(s) {
   const now = new Date();
   if (s.pay) return now >= s.pay;
