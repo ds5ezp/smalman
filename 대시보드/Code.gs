@@ -1987,8 +1987,25 @@ function saveLearnCourse(termId, c, row) {
       if (old.name !== v.name && learnCountApplicants_(t, old.name) > 0) {
         throw new Error('신청자가 있는 강좌는 과목명을 바꿀 수 없습니다. (신청 기록과 맞지 않게 됩니다)');
       }
+      // 선착순에서 정원을 바꿀 때: 이미 접수 완료된 분이 대기로 밀리지 않게 막고,
+      // 정원을 늘려 대기자가 올라가면 승계 기록에 남겨 결과 화면과 처리할 일 띠에 알림
+      let quotaCheck = null;
+      if (old.name === v.name && old.quota !== v.quota && learnModeOf_(t) === '선착순') {
+        const form = learnForm_(t), info = learnInfo_(t);
+        const before = learnQueueSnapshot_(form, t, info, v.name);
+        const inside = before.filter(x => !x.waiting).length;
+        if (v.quota < inside) {
+          throw new Error('이미 접수 완료된 분이 ' + inside + '명이라 정원을 ' + v.quota + '명으로 줄일 수 없습니다. 줄이려면 먼저 신청을 취소해 주세요.');
+        }
+        quotaCheck = { form: form, info: info, before: before };
+      }
       sheet.getRange(Number(row), 1, 1, values.length).setValues([values]);
       learnSetNotice_(sheet, Number(row), c.notice);
+      if (quotaCheck) {
+        SpreadsheetApp.flush();
+        const after = learnQueueSnapshot_(quotaCheck.form, t, quotaCheck.info, v.name);
+        learnLogPromotions_(quotaCheck.form, v.name, quotaCheck.before, after, '정원 변경 ' + old.quota + '→' + v.quota + '명');
+      }
       log_('배움터 과목 수정', t.name + ' / ' + v.display);
     } else {
       sheet.appendRow(values);
