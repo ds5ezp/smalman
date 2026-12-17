@@ -1460,14 +1460,27 @@ function learnCancelledList_(form, t) {
   return out;
 }
 
+// 백업대장 머리글을 신청 시트에 맞춰 오른쪽으로 늘림 (접수 앱의 syncBackupHeader_ 와 같음)
+// 접수 중에 '특강'·'학년' 열이 새로 생겨도 취소 기록의 강좌를 읽을 수 있게 함
+function learnSyncBackupHeader_(bk, srcHdrs) {
+  const cur = bk.getRange(1, 1, 1, Math.max(bk.getLastColumn(), 1)).getDisplayValues()[0];
+  let n = cur.length;
+  while (n > 0 && String(cur[n - 1]).trim() === '') n--;
+  const have = Math.max(n - 2, 0);
+  if (n >= 2 && have < srcHdrs.length) bk.getRange(1, n + 1, 1, srcHdrs.length - have).setValues([srcHdrs.slice(have)]);
+}
+
 // 지우기 전에 배움터 접수 시스템과 같은 백업대장 탭에 그대로 옮겨 적음
 function learnBackupRow_(sheet, row, type) {
   const ss = sheet.getParent();
   let backup = ss.getSheetByName(LEARN_BACKUP_SHEET);
   const lastCol = sheet.getLastColumn();
+  const srcHdrs = sheet.getRange(1, 1, 1, lastCol).getDisplayValues()[0];
   if (!backup) {
     backup = ss.insertSheet(LEARN_BACKUP_SHEET);
-    backup.appendRow(['백업일시', '변경구분'].concat(sheet.getRange(1, 1, 1, lastCol).getDisplayValues()[0]));
+    backup.appendRow(['백업일시', '변경구분'].concat(srcHdrs));
+  } else {
+    learnSyncBackupHeader_(backup, srcHdrs);
   }
   backup.appendRow([fmt_(new Date(), 'yyyy-MM-dd HH:mm:ss'), type].concat(sheet.getRange(row, 1, 1, lastCol).getValues()[0]));
 }
@@ -1523,6 +1536,8 @@ function cancelLearnCourse(row, courseName, name, dob, termId, reason) {
     if (!backup) {
       backup = ss.insertSheet(LEARN_BACKUP_SHEET);
       backup.appendRow(['백업일시', '변경구분'].concat(hdrs));
+    } else {
+      learnSyncBackupHeader_(backup, hdrs);
     }
     backup.appendRow([fmt_(new Date(), 'yyyy-MM-dd HH:mm:ss'), '관리자강좌취소(대시보드) ' + cname + ' 사유: ' + why].concat(backupRow));
 

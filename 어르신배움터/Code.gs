@@ -136,9 +136,17 @@ function getPromotionNotices(name, dob, phone, termId) {
     const t = getTerm_(termId);
     const data = promoSheet_(t).getDataRange().getValues();
     const sName = normalizeName(name), sDob = normalizeDOBString(dob), sPhone = digitsOf_(phone);
+    // 지금도 신청이 남아 있는 강좌만 알림 (올라간 뒤 그 강좌를 취소했으면 알리지 않음)
+    const resp = respSheet_(t).getDataRange().getValues();
+    const rh = resp[0].map(h => String(h).trim());
+    const active = {};
+    personRows_(resp, rh, name, dob, String(phone || '')).forEach(r => {
+      rowCourses_(resp[r - 1], rh).forEach(c => { active[c] = true; });
+    });
     const items = [];
     for (let i = 1; i < data.length; i++) {
       if (data[i][6]) continue;
+      if (!active[String(data[i][1]).trim()]) continue;
       if (normalizeName(data[i][2]) !== sName) continue;
       if (normalizeDOBString(data[i][3]) !== sDob) continue;
       if (digitsOf_(data[i][4]) !== sPhone) continue;
@@ -1153,12 +1161,25 @@ function deleteApplicantByVerification(name, dob, phone, termId) {
 // 백업 대장에 값 목록 그대로 한 줄 추가 (백업일시, 변경구분, 원래 행)
 function backupRowValues_(sheet, values, type) {
   const ss = sheet.getParent();
+  const srcHdrs = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0];
   let bk = ss.getSheetByName(BACKUP_TAB);
   if (!bk) {
     bk = ss.insertSheet(BACKUP_TAB);
-    bk.appendRow(['백업일시', '변경구분'].concat(sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0]));
+    bk.appendRow(['백업일시', '변경구분'].concat(srcHdrs));
+  } else {
+    syncBackupHeader_(bk, srcHdrs);
   }
   bk.appendRow([Utilities.formatDate(new Date(), 'GMT+9', 'yyyy-MM-dd HH:mm:ss'), type].concat(values));
+}
+
+// 백업대장 머리글을 신청 시트에 맞춰 오른쪽으로 늘림
+// (접수 중에 '특강'·'학년' 열이 새로 생기면 그 뒤 취소 기록의 강좌를 못 읽어 순번이 밀리던 것을 막음)
+function syncBackupHeader_(bk, srcHdrs) {
+  const cur = bk.getRange(1, 1, 1, Math.max(bk.getLastColumn(), 1)).getDisplayValues()[0];
+  let n = cur.length;
+  while (n > 0 && String(cur[n - 1]).trim() === '') n--;
+  const have = Math.max(n - 2, 0);
+  if (n >= 2 && have < srcHdrs.length) bk.getRange(1, n + 1, 1, srcHdrs.length - have).setValues([srcHdrs.slice(have)]);
 }
 
 // 신청 한 건을 알아보는 열쇠: 신청시각 + 이름 + 생년월일 + 연락처
