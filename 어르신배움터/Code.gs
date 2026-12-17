@@ -831,6 +831,16 @@ function submitForm(f) {
   // (잠금 안에서는 신청 시트 읽기, 중복·정원 확인, 한 줄 저장만 함)
   const t = getTerm_(f.term);
   if (isAcceptOff_(t)) throw new Error('지금은 접수를 받지 않습니다. 담당 선생님께 문의해 주세요.');
+  // 접수 기간은 화면을 열 때만 보지 말고 신청을 누른 순간에도 확인
+  // (마감 전에 열어 둔 화면에서 마감 뒤에 눌러도 들어가지 않게, 결과 발표 전 학기 주소로 미리 넣지 못하게)
+  const sch = scheduleOf_(t);
+  const pressedAt = new Date();
+  if (sch.start && pressedAt < sch.start) {
+    throw new Error('아직 접수 시작 전이에요. ' + Utilities.formatDate(sch.start, 'GMT+9', 'M월 d일 HH시 mm분') + '부터 신청할 수 있어요.');
+  }
+  if (sch.end && pressedAt > sch.end) {
+    throw new Error('접수가 마감되었어요. 이미 신청하신 내용은 신청 조회에서 확인해 주세요.');
+  }
   const name = String(f.name || '').trim();
   const dob = normalizeDOBString(f.dob);
   const phone = String(f.phone || '').trim();
