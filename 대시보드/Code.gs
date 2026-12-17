@@ -1470,6 +1470,16 @@ function learnBackupRow_(sheet, row, type) {
   backup.appendRow([fmt_(new Date(), 'yyyy-MM-dd HH:mm:ss'), type].concat(sheet.getRange(row, 1, 1, lastCol).getValues()[0]));
 }
 
+// 지우거나 고치기 직전에 같은 신청(신청시각+이름+생년월일+연락처)을 다시 찾아 지금 행 번호를 돌려줌
+// (배움터 접수 앱에서 같은 때 본인 취소로 행을 지우면 번호가 밀릴 수 있어서 번호를 그대로 쓰지 않음)
+function learnLocate_(form, t, target) {
+  const key = a => (a.ts ? a.ts.getTime() : 0) + '|' + learnNormName_(a.name) + '|' + learnNormDob_(a.dob) + '|' + String(a.phone).replace(/[^0-9]/g, '');
+  const k = key(target);
+  const hit = learnApplicants_(form, t).find(a => key(a) === k);
+  if (!hit) throw new Error('그 사이에 명단이 바뀌었습니다. 새로고침 후 다시 시도해 주세요.');
+  return hit.row;
+}
+
 // 신청 한 건에서 강좌 한 개만 취소 (나머지 강좌는 유지). 강좌가 하나도 안 남으면 그 행을 지움
 function cancelLearnCourse(row, courseName, name, dob, termId, reason) {
   requireUser_();
@@ -1489,7 +1499,7 @@ function cancelLearnCourse(row, courseName, name, dob, termId, reason) {
 
     const lastCol = sheet.getLastColumn();
     const hdrs = sheet.getRange(1, 1, 1, lastCol).getDisplayValues()[0].map(x => String(x).trim());
-    const vals = sheet.getRange(row, 1, 1, lastCol).getValues()[0];
+    const vals = sheet.getRange(learnLocate_(form, t, target), 1, 1, lastCol).getValues()[0];
     const colIdx = [];
     hdrs.forEach((h, i) => {
       if ((h.indexOf('요일') !== -1 || h.indexOf('특강') !== -1) && h.indexOf('면제') === -1 && h.indexOf('수강료') === -1) colIdx.push(i);
@@ -1514,11 +1524,12 @@ function cancelLearnCourse(row, courseName, name, dob, termId, reason) {
     }
     backup.appendRow([fmt_(new Date(), 'yyyy-MM-dd HH:mm:ss'), '관리자강좌취소(대시보드) ' + cname + ' 사유: ' + why].concat(backupRow));
 
+    const at = learnLocate_(form, t, target);
     if (remain === 0) {
-      sheet.deleteRow(target.row);
+      sheet.deleteRow(at);
     } else {
       colIdx.forEach(i => {
-        if (newRow[i] !== String(vals[i] || '')) sheet.getRange(target.row, i + 1).setValue(newRow[i]);
+        if (newRow[i] !== String(vals[i] || '')) sheet.getRange(at, i + 1).setValue(newRow[i]);
       });
     }
     learnLogPromotions_(form, cname, beforeQueue, learnQueueSnapshot_(form, t, info, cname), '관리자 취소: ' + why);
@@ -1541,8 +1552,8 @@ function cancelLearnApplicant(row, name, dob, termId, reason) {
     const info = learnInfo_(t);
     const beforeMap = {};
     target.courses.forEach(c => { beforeMap[c] = learnQueueSnapshot_(form, t, info, c); });
-    learnBackupRow_(sheet, target.row, '관리자접수취소(대시보드) 사유: ' + why);
-    sheet.deleteRow(target.row);
+    learnBackupRow_(sheet, learnLocate_(form, t, target), '관리자접수취소(대시보드) 사유: ' + why);
+    sheet.deleteRow(learnLocate_(form, t, target));
     target.courses.forEach(c => learnLogPromotions_(form, c, beforeMap[c], learnQueueSnapshot_(form, t, info, c), '관리자 취소: ' + why));
     log_('배움터 접수 취소', t.name + ' / ' + target.name + ' (' + target.dob + ') ' + target.courses.join(', '));
     return getLearnApplicants(t.id);

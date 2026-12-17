@@ -354,14 +354,15 @@ function isPassedStatus_(status) {
 
 // 합격한 강좌의 안내를 확인했다고 기록 (서버에서 다시 합격 여부를 확인한 뒤에만 기록)
 function confirmCourseNotice(name, dob, phone, courseName, termId) {
+  // 조회는 잠금 밖에서 함 (접수가 몰릴 때 신청이 기다리지 않게). 기록 한 줄만 잠금 안에서 추가
+  const d = checkTotalStatus(name, phone, dob, termId);
+  const r = (d.results || []).find(x => x.course === courseName);
+  if (!r) return { success: false, msg: '해당 강좌의 신청 내역이 없어요.' };
+  if (!r.passed) return { success: false, msg: '합격한 강좌만 확인할 수 있어요.' };
+  if (!r.courseNotice) return { success: true, msg: '안내사항이 없는 강좌예요.' };
+  if (r.acked) return { success: true, msg: '이미 확인하셨어요.' };
+  const t = getTerm_(termId);
   return withLock_(() => {
-    const d = checkTotalStatus(name, phone, dob, termId);
-    const r = (d.results || []).find(x => x.course === courseName);
-    if (!r) return { success: false, msg: '해당 강좌의 신청 내역이 없어요.' };
-    if (!r.passed) return { success: false, msg: '합격한 강좌만 확인할 수 있어요.' };
-    if (!r.courseNotice) return { success: true, msg: '안내사항이 없는 강좌예요.' };
-    if (r.acked) return { success: true, msg: '이미 확인하셨어요.' };
-    const t = getTerm_(termId);
     ackSheet_(t).appendRow([new Date(), d.applied.name, "'" + normalizeDOBString(dob), "'" + digitsOf_(phone), courseName]);
     return { success: true, msg: '안내를 확인했어요.' };
   });
@@ -1122,8 +1123,13 @@ function deleteApplicantByVerification(name, dob, phone, termId) {
       courseList.forEach(c => { beforeMap[c] = courseQueue_(t, c); });
 
       // 취소 기록을 먼저 남기고, 아래 행부터 지움 (행 번호가 밀리지 않게)
-      rows.forEach(r => moveOldDataToBackup(sheet, r, '본인직접취소'));
-      rows.slice().reverse().forEach(r => sheet.deleteRow(r));
+      // 행마다: 백업 기록 (실패하면 지우지 않고 멈춤) → 지우기 직전에 같은 신청인 행을 다시 찾아 지움
+      // (대시보드에서 같은 때 다른 행을 지우면 행 번호가 밀릴 수 있어서 번호를 그대로 쓰지 않음)
+      rows.slice().reverse().forEach(r => {
+        const snap = data[r - 1];
+        backupRowValues_(sheet, snap, '본인직접취소');
+        deleteSameRow_(sheet, snap);
+      });
       courseList.forEach(c => logPromotions_(t, c, beforeMap[c], courseQueue_(t, c), '본인취소(전체)'));
       return { success: true, msg: '✅ 접수가 취소되었습니다. 접수 순번은 취소 기록으로 남아요.' };
     });
@@ -1141,6 +1147,27 @@ function backupRowValues_(sheet, values, type) {
     bk.appendRow(['백업일시', '변경구분'].concat(sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0]));
   }
   bk.appendRow([Utilities.formatDate(new Date(), 'GMT+9', 'yyyy-MM-dd HH:mm:ss'), type].concat(values));
+}
+
+// 신청 한 건을 알아보는 열쇠: 신청시각 + 이름 + 생년월일 + 연락처
+function rowKey_(row, hdrs) {
+  const nIdx = headerIdx_(hdrs, '성명'), dIdx = headerIdx_(hdrs, '생년월일'), pIdx = headerIdx_(hdrs, '연락처');
+  return toTs_(row[0]) + '|' + normalizeName(row[nIdx]) + '|' + normalizeDOBString(row[dIdx]) + '|' + digitsOf_(row[pIdx]);
+}
+
+// 시트를 다시 읽어 snap 과 같은 신청인 행 번호(1부터)를 찾음. 없으면 오류
+function locateSameRow_(sheet, snap) {
+  const data = sheet.getDataRange().getValues();
+  const hdrs = data[0].map(h => String(h).trim());
+  const key = rowKey_(snap, hdrs);
+  for (let i = data.length - 1; i >= 1; i--) {
+    if (rowKey_(data[i], hdrs) === key) return i + 1;
+  }
+  throw new Error('그 사이에 신청 명단이 바뀌었어요. 다시 조회한 뒤 취소해 주세요.');
+}
+
+function deleteSameRow_(sheet, snap) {
+  sheet.deleteRow(locateSameRow_(sheet, snap));
 }
 
 // 신청 행들에서 강좌 한 개만 빼기 (다른 강좌는 그대로).
@@ -1165,13 +1192,14 @@ function removeCourseFromRows_(sheet, hdrs, data, rowNums, cname, type) {
     });
     if (!hit) return;
     backupRowValues_(sheet, backupRow, type);
-    if (remain === 0) { toDelete.push(r); return; }
+    // 지우거나 고치기 직전에 같은 신청인 행을 다시 찾음 (대시보드에서 같은 때 행을 지우면 번호가 밀릴 수 있음)
+    if (remain === 0) { toDelete.push(row); return; }
+    const at = locateSameRow_(sheet, row);
     colIdx.forEach(i => {
-      if (newRow[i] !== String(row[i] || '')) sheet.getRange(r, i + 1).setValue(newRow[i]);
+      if (newRow[i] !== String(row[i] || '')) sheet.getRange(at, i + 1).setValue(newRow[i]);
     });
   });
-  // 행 번호가 밀리지 않도록 아래 행부터 지움
-  toDelete.slice().reverse().forEach(r => sheet.deleteRow(r));
+  toDelete.forEach(row => deleteSameRow_(sheet, row));
 }
 
 // 신청자 본인: 강좌 한 개만 취소 (나머지 강좌 신청은 유지)
@@ -1247,29 +1275,9 @@ function getDuplicateRestrictions() {
 }
 
 /**
- * 수정·삭제 직전의 데이터를 백업 시트에 기록
+ * 수정·삭제 직전의 데이터를 백업 시트에 기록 (실패하면 오류를 그대로 알려서, 기록 없이 지워지는 일이 없게 함)
  */
 function moveOldDataToBackup(sourceSheet, rowNum, type) {
-  try {
-    const ss = sourceSheet.getParent();
-    let backupSheet = ss.getSheetByName(BACKUP_TAB);
-
-    if (!backupSheet) {
-      backupSheet = ss.insertSheet(BACKUP_TAB);
-      const originalHeaders = sourceSheet.getRange(1, 1, 1, sourceSheet.getLastColumn()).getDisplayValues()[0];
-      const backupHeaders = ['백업일시', '변경구분'].concat(originalHeaders);
-      backupSheet.appendRow(backupHeaders);
-      backupSheet.getRange(1, 1, 1, backupHeaders.length)
-        .setBackground('#e8eaed')
-        .setFontWeight('bold')
-        .setHorizontalAlignment('center');
-    }
-
-    const rowData = sourceSheet.getRange(rowNum, 1, 1, sourceSheet.getLastColumn()).getValues()[0];
-    const nowStr = Utilities.formatDate(new Date(), 'GMT+9', 'yyyy-MM-dd HH:mm:ss');
-    backupSheet.appendRow([nowStr, type].concat(rowData));
-    backupSheet.autoResizeColumns(1, backupSheet.getLastColumn());
-  } catch (e) {
-    console.log('⚠️ 백업 기록 실패: ' + e.toString());
-  }
+  const rowData = sourceSheet.getRange(rowNum, 1, 1, sourceSheet.getLastColumn()).getValues()[0];
+  backupRowValues_(sourceSheet, rowData, type);
 }
