@@ -790,10 +790,14 @@
   }
 
   // 노인일자리 참여자 확인 (이름 + 생년월일)
+  // 명단 전체는 받지 않고, 이름·생년월일이 맞는 본인 활동 시간만 서버에 물어봄 (최종 확인은 서버가 접수할 때 함)
   function checkJobWithName() {
     const name = form.name.replace(/\s/g, '');
+    currentUserJob = null;
     if (name && form.dob.length === 6) {
-      currentUserJob = jobTimes[name + '_' + form.dob] || null;
+      google.script.run
+        .withSuccessHandler(j => { currentUserJob = j || null; })
+        .getMyJobTime(name, form.dob, TERM);
     }
   }
 

@@ -742,6 +742,91 @@ function expectedGradeIdx_(dob6, refStr) {
   return g < 0 || g > 9 ? -1 : g;
 }
 
+// ==========================================
+// 노인일자리 시간 · 강좌 겹침 · 함께 못 듣는 강좌 (서버에서 확인)
+// ==========================================
+// 노인일자리 참여자 한 사람의 활동 시간 (이름+생년월일이 맞을 때만, 없으면 null)
+function jobTimeOf_(t, name, dob) {
+  const sh = termInfo_(t).getSheetByName(t.jobTab);
+  if (!sh || sh.getLastRow() < 2) return null;
+  const data = sh.getDataRange().getDisplayValues();
+  const headers = data[0].map(h => String(h).trim());
+  const nameIdx = headers.findIndex(h => h.indexOf('성명') !== -1);
+  const dobIdx = headers.findIndex(h => h.indexOf('생년월일') !== -1);
+  if (nameIdx === -1 || dobIdx === -1) return null;
+  const sName = normalizeName(name), sDob = normalizeDOBString(dob);
+  for (let i = 1; i < data.length; i++) {
+    if (normalizeName(data[i][nameIdx]) !== sName || normalizeDOBString(data[i][dobIdx]) !== sDob) continue;
+    const start = normalizeTime_(data[i][4]), end = normalizeTime_(data[i][5]);
+    return start && end ? { start: start, end: end } : null;
+  }
+  return null;
+}
+
+// 신청 화면용: 본인 활동 시간만 돌려줌 (명단 전체는 보내지 않음)
+function getMyJobTime(name, dob, termId) {
+  try {
+    return jobTimeOf_(getTerm_(termId), name, dob);
+  } catch (e) {
+    return null;
+  }
+}
+
+// 중복제한강좌 탭: 한 줄에 함께 들을 수 없는 강좌 이름들
+function readRestrictions_(t) {
+  const out = [];
+  const sh = termInfo_(t).getSheetByName(RESTRICT_TAB);
+  if (!sh) return out;
+  sh.getDataRange().getDisplayValues().forEach(row => {
+    const group = row.map(cell => String(cell).trim()).filter(cell => cell !== '');
+    if (group.length > 1) out.push(group);
+  });
+  return out;
+}
+
+// 두 강좌의 시간이 겹치는지 (신청 화면의 conflict 와 같은 계산)
+function coursesConflict_(a, b) {
+  if (!a.start || !a.end || !b.start || !b.end) return false;
+  if (!(a.start < b.end && a.end > b.start)) return false;
+  if (a.type === '특강' && b.type === '특강') return (a.dates || []).some(d => (b.dates || []).indexOf(d) !== -1);
+  const wa = a.weekdays && a.weekdays.length ? a.weekdays : [a.day];
+  const wb = b.weekdays && b.weekdays.length ? b.weekdays : [b.day];
+  return wa.some(w => wb.indexOf(w) !== -1);
+}
+
+// 새로 고른 강좌가 노인일자리 시간과 겹치는지
+function checkJobTime_(job, newCourses) {
+  if (!job) return;
+  newCourses.forEach(c => {
+    if (c.start && c.end && c.start < job.end && c.end > job.start) {
+      throw new Error('"' + c.name + '" 강좌는 노인일자리 활동 시간(' + job.start + '~' + job.end + ')과 겹쳐요.');
+    }
+  });
+}
+
+// 새로 고른 강좌끼리, 그리고 이미 신청한 강좌와 시간이 겹치거나 함께 들을 수 없는 강좌인지
+function checkCourseRules_(newCourses, oldCourses, restrictions) {
+  const all = newCourses.concat(oldCourses);
+  newCourses.forEach((a, i) => {
+    all.forEach((b, j) => {
+      if (j <= i && j < newCourses.length) return;
+      if (coursesConflict_(a, b)) {
+        throw new Error('"' + a.name + '" 강좌와 "' + b.name + '" 강좌는 시간이 겹쳐요.' + (j >= newCourses.length ? ' (이미 신청한 강좌)' : ''));
+      }
+    });
+  });
+  (restrictions || []).forEach(group => {
+    const hits = all.map((c, idx) => ({ c: c, isNew: idx < newCourses.length, g: group.find(g => c.display.indexOf(g) !== -1) }))
+      .filter(x => x.g);
+    for (let i = 0; i < hits.length; i++) {
+      for (let j = i + 1; j < hits.length; j++) {
+        if (hits[i].g === hits[j].g || !(hits[i].isNew || hits[j].isNew)) continue;
+        throw new Error("'" + hits[i].g + "' 강좌는 '" + hits[j].g + "' 강좌와 함께 들을 수 없어요.");
+      }
+    }
+  });
+}
+
 function submitForm(f) {
   // 잠금 밖: 학기·조건·강좌 읽기와 입력 확인. 시간이 걸리는 일을 미리 해서 잠금 안 처리를 짧게 함
   // (잠금 안에서는 신청 시트 읽기, 중복·정원 확인, 한 줄 저장만 함)
@@ -792,6 +877,10 @@ function submitForm(f) {
       if (diff === 1) gradeNote = '학년 확인 필요 (생년월일 기준 ' + GRADES_[exp] + ')';
     }
   }
+  // 노인일자리 활동 시간과 겹치는지 (본인 시간만 읽음)
+  checkJobTime_(jobTimeOf_(t, name, dob), selected.map(d => byDisplay[d]));
+  const restrictions = readRestrictions_(t);
+
   return withLock_(() => {
     const sheet = respSheet_(t);
     const data = sheet.getDataRange().getValues();
@@ -820,6 +909,10 @@ function submitForm(f) {
     if (dup.length) {
       throw new Error('이미 신청한 강좌입니다: ' + dup.join(', ') + '\n다른 강좌는 추가로 신청할 수 있어요.');
     }
+    // 시간 겹침·함께 못 듣는 강좌: 이번에 고른 강좌끼리와, 예전에 신청한 강좌까지 함께 확인
+    const byName = {};
+    Object.keys(byDisplay).forEach(k => { byName[byDisplay[k].name] = byDisplay[k]; });
+    checkCourseRules_(selected.map(d => byDisplay[d]), Object.keys(already).map(n => byName[n]).filter(Boolean), restrictions);
     if (!cond.waitAllowed) {
       const full = selected.map(d => byDisplay[d]).filter(c => countCourse_(data, hdrs, c.name) >= c.quota).map(c => c.name);
       if (full.length) throw new Error('정원이 마감된 강좌예요: ' + full.join(', '));
@@ -988,31 +1081,10 @@ function getInitialData(termId) {
     };
   });
 
-  const info = termInfo_(t);
+  // 노인일자리 참여자 명단(이름·생년월일·활동 시간)은 화면으로 보내지 않음 (개인정보).
+  // 신청 화면은 이름·생년월일을 적은 뒤 getMyJobTime 으로 본인 시간만 받고, 최종 확인은 submitForm 에서 함
   const jobTimes = {};
-  const jobSheet = info.getSheetByName(t.jobTab);
-  if (jobSheet) {
-    const jobData = jobSheet.getDataRange().getDisplayValues();
-    const headers = jobData[0].map(h => String(h).trim());
-    const nameIdx = headers.findIndex(h => h.indexOf('성명') !== -1);
-    const dobIdx = headers.findIndex(h => h.indexOf('생년월일') !== -1);
-    jobData.slice(1).forEach(r => {
-      const nameVal = normalizeName(r[nameIdx]);
-      const dobVal = normalizeDOBString(r[dobIdx]);
-      if (nameVal && dobVal) {
-        jobTimes[nameVal + '_' + dobVal] = { start: normalizeTime_(r[4]), end: normalizeTime_(r[5]) };
-      }
-    });
-  }
-
-  const restrictions = [];
-  const restrictSheet = info.getSheetByName(RESTRICT_TAB);
-  if (restrictSheet) {
-    restrictSheet.getDataRange().getDisplayValues().forEach(row => {
-      const group = row.map(cell => String(cell).trim()).filter(cell => cell !== '');
-      if (group.length > 1) restrictions.push(group);
-    });
-  }
+  const restrictions = readRestrictions_(t);
 
   const cond = conditionsOf_(t);
   return { courses: cs, jobTimes: jobTimes, restrictions: restrictions, mode: modeOf_(t), group: t.group,
