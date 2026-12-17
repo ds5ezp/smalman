@@ -1303,7 +1303,7 @@ function learnSchedule_(info) {
     const d = v instanceof Date ? v : new Date(v);
     return isNaN(d.getTime()) ? null : d;
   };
-  const start = at('A2'), end = at('B2'), result = at('C2');
+  const start = at('A2'), end = at('B2'), result = at('C2'), pay = at('E2');
   const now = new Date();
   let phase = '알 수 없음';
   if (start && end) phase = now < start ? '접수 전' : now <= end ? '접수 중' : (result && now >= result ? '결과 발표됨' : '접수 마감');
@@ -1312,7 +1312,7 @@ function learnSchedule_(info) {
   return {
     phase: phase,
     start: text(start), end: text(end), result: text(result),
-    startInput: input(start), endInput: input(end), resultInput: input(result),
+    startInput: input(start), endInput: input(end), resultInput: input(result), payInput: input(pay),
     appUrl: LEARN_APP_URL
   };
 }
@@ -1750,18 +1750,21 @@ function learnParseInput_(s) {
   return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], 0);
 }
 
-function saveLearnSchedule(start, end, result, termId) {
+function saveLearnSchedule(start, end, result, payStart, termId) {
   requireUser_();
   const s = learnParseInput_(start), e = learnParseInput_(end), r = learnParseInput_(result);
+  const p = learnParseInput_(payStart); // 수납 시작일: 비워 두면 본인 취소는 접수 마감까지
   if (!s || !e || !r) throw new Error('접수 시작, 마감, 결과 발표 일시를 모두 선택해 주세요.');
   if (s >= e) throw new Error('마감은 접수 시작보다 늦어야 합니다.');
   if (r < e) throw new Error('결과 발표는 마감 이후여야 합니다.');
+  if (p && p < e) throw new Error('수납 시작은 접수 마감 이후여야 합니다.');
   const t = getLearnTerm_(termId);
   const config = learnInfo_(t).getSheetByName('환경설정');
   if (!config) throw new Error("강좌정보 시트에 '환경설정' 탭이 없습니다.");
   config.getRange('A2:C2').setValues([[s, e, r]]);
+  config.getRange('E2').setValue(p || '');
   SpreadsheetApp.flush();
-  log_('배움터 일정', t.name + ' / ' + fmt_(s, 'MM/dd HH:mm') + ' ~ ' + fmt_(e, 'MM/dd HH:mm') + ', 발표 ' + fmt_(r, 'MM/dd HH:mm'));
+  log_('배움터 일정', t.name + ' / ' + fmt_(s, 'MM/dd HH:mm') + ' ~ ' + fmt_(e, 'MM/dd HH:mm') + ', 발표 ' + fmt_(r, 'MM/dd HH:mm') + (p ? ', 수납 시작 ' + fmt_(p, 'MM/dd HH:mm') : ''));
   return learnSchedule_(learnInfo_(t));
 }
 
