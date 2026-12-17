@@ -687,7 +687,7 @@ function courseQueue_(t, courseName) {
   return items;
 }
 
-// 공개 화면용 가리기: 김원민 → 김*민, 010-3333-4444 → 010-3333-****
+// 공개 화면용 가리기: 김원민 → 김*민, 010-3333-4444 → ****-4444 (뒤 4자리만 보여 본인은 찾고 남은 알아보기 어렵게)
 function maskName_(name) {
   const n = String(name || '').replace(/\s/g, '');
   if (n.length <= 1) return n;
@@ -697,9 +697,7 @@ function maskName_(name) {
 
 function maskPhone_(phone) {
   const d = digitsOf_(phone);
-  if (d.length >= 11) return d.slice(0, 3) + '-' + d.slice(3, 7) + '-****';
-  if (d.length === 10) return d.slice(0, 3) + '-' + d.slice(3, 6) + '-****';
-  return '';
+  return d.length >= 10 ? '****-' + d.slice(-4) : '';
 }
 
 // 공개 접수 현황 (이름 가리기, 연락처 가리기, 신청일시·순번·상태)
