@@ -959,22 +959,38 @@
     const btn = document.getElementById('btnNext');
     btn.disabled = true;
     btn.textContent = '접수 중...';
-    google.script.run
-      .withSuccessHandler(msg => {
-        document.getElementById('successMsg').textContent = msg || '접수가 완료되었습니다';
-        hideFoot();
-        show('sDone');
-        startDoneCountdown();
-      })
-      .withFailureHandler(err => {
-        btn.disabled = false;
-        btn.textContent = '신청 완료';
-        alert(err.message);
-      })
-      .submitForm({
-        name: form.name, guardian: form.guardian, grade: form.grade, dob: form.dob, phone: phone, gender: form.gender, benefit: form.benefit,
-        term: TERM, selectedCourses: selected.map(i => courses[i].display)
-      });
+    const payload = {
+      name: form.name, guardian: form.guardian, grade: form.grade, dob: form.dob, phone: phone, gender: form.gender, benefit: form.benefit,
+      term: TERM, selectedCourses: selected.map(i => courses[i].display)
+    };
+    // 신청하는 분이 몰려 서버가 바쁘면(잠금 대기 초과) 화면이 2~3초 뒤 조용히 두 번까지 다시 보냄.
+    // 앞 요청이 이미 저장됐다면 서버의 '이미 신청한 강좌' 확인에 걸리므로 두 번 접수되지 않음
+    const MAX_RETRY = 2;
+    const isBusy = m => /신청하는 분이 많아요|Lock|잠금|too many|동시/i.test(String(m || ''));
+    let tries = 0;
+    const send = () => {
+      google.script.run
+        .withSuccessHandler(msg => {
+          document.getElementById('successMsg').textContent = msg || '접수가 완료되었습니다';
+          hideFoot();
+          show('sDone');
+          startDoneCountdown();
+        })
+        .withFailureHandler(err => {
+          const msg = err && err.message ? err.message : String(err || '');
+          if (isBusy(msg) && tries < MAX_RETRY) {
+            tries++;
+            btn.textContent = '접수 중... (사람이 많아 잠시 기다려요)';
+            setTimeout(send, 2000 + Math.floor(Math.random() * 1500));
+            return;
+          }
+          btn.disabled = false;
+          btn.textContent = '신청 완료';
+          alert(isBusy(msg) ? '신청하는 분이 많아요. 잠시 뒤 다시 눌러 주세요.' : msg);
+        })
+        .submitForm(payload);
+    };
+    send();
   }
 
   function checkApp() {

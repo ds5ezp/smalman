@@ -174,11 +174,17 @@ function ackPromotionNotices(name, dob, phone, termId) {
 // ==========================================
 // 2. 공통 유틸리티
 // ==========================================
+// 여러 사람이 동시에 저장할 때 한 명씩 처리. 잠금을 못 얻으면 화면이 알아보고 다시 보낼 수 있게 이 문구를 씀
+const BUSY_MSG = '신청하는 분이 많아요. 잠시 뒤 다시 눌러 주세요.';
+
 function withLock_(fn) {
   const lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  if (!lock.tryLock(30000)) throw new Error(BUSY_MSG);
   try {
-    return fn();
+    const result = fn();
+    // 잠금을 풀기 전에 시트에 바로 반영 (다음 사람이 방금 저장한 신청을 보고 중복·정원을 확인하도록)
+    SpreadsheetApp.flush();
+    return result;
   } finally {
     lock.releaseLock();
   }
@@ -722,57 +728,59 @@ function expectedGradeIdx_(dob6, refStr) {
 }
 
 function submitForm(f) {
+  // 잠금 밖: 학기·조건·강좌 읽기와 입력 확인. 시간이 걸리는 일을 미리 해서 잠금 안 처리를 짧게 함
+  // (잠금 안에서는 신청 시트 읽기, 중복·정원 확인, 한 줄 저장만 함)
+  const t = getTerm_(f.term);
+  if (isAcceptOff_(t)) throw new Error('지금은 접수를 받지 않습니다. 담당 선생님께 문의해 주세요.');
+  const name = String(f.name || '').trim();
+  const dob = normalizeDOBString(f.dob);
+  const phone = String(f.phone || '').trim();
+  const guardian = String(f.guardian || '').trim();
+  if (!name) throw new Error('성명을 입력해 주세요.');
+  if (dob.length !== 6) throw new Error('생년월일 6자리를 입력해 주세요.');
+  if (!PHONE_RE.test(phone)) throw new Error('연락처는 010-0000-0000 형식으로 입력해 주세요.');
+  if (t.group === '아동' && !guardian) throw new Error('보호자 성함을 입력해 주세요.');
+  const cond = conditionsOf_(t);
+  checkAge_(cond, dob);
+
+  const selected = Array.isArray(f.selectedCourses) ? f.selectedCourses : [];
+  if (selected.length === 0) throw new Error('과목을 선택해 주세요.');
+  if (selected.length > cond.maxCourses) throw new Error('한 번에 최대 ' + cond.maxCourses + '개까지 신청할 수 있어요.');
+  if (cond.benefits.indexOf(String(f.benefit || '')) === -1) throw new Error('수강료 면제 항목을 다시 선택해 주세요.');
+
+  const byDisplay = {};
+  readCourses_(t).forEach(c => { byDisplay[c.display] = c; });
+  selected.forEach(d => {
+    if (!byDisplay[d]) throw new Error('강좌 정보가 변경되었습니다. 새로고침 후 다시 선택해 주세요.');
+  });
+
+  // 학년: 아동 학기는 학년을 꼭 고르고, 강좌의 학년 범위에 맞아야 신청할 수 있음
+  const grade = String(f.grade || '').trim();
+  const gi = gradeIdx_(grade);
+  const needGrade = t.group === '아동' || selected.some(d => byDisplay[d].gradeMin || byDisplay[d].gradeMax);
+  if (needGrade && gi === -1) throw new Error('학년을 골라 주세요.');
+  selected.forEach(d => {
+    const c = byDisplay[d];
+    if (!c.gradeMin && !c.gradeMax) return;
+    const lo = c.gradeMin ? gradeIdx_(c.gradeMin) : 0;
+    const hi = c.gradeMax ? gradeIdx_(c.gradeMax) : GRADES_.length - 1;
+    if (gi < lo || gi > hi) throw new Error('"' + c.name + '" 강좌는 선택한 학년이 대상이 아니에요.');
+  });
+  // 아동: 생년월일로 본 학년과 고른 학년 비교. 한 학년 차이는 '학년 확인 필요'로 남기고, 두 학년 이상은 막음
+  let gradeNote = '';
+  if (t.group === '아동' && gi !== -1) {
+    const exp = expectedGradeIdx_(dob, cond.refDate);
+    if (exp !== -1) {
+      const diff = Math.abs(exp - gi);
+      if (diff >= 2) throw new Error('생년월일과 선택한 학년이 많이 달라요. 담당 선생님께 문의해 주세요.');
+      if (diff === 1) gradeNote = '학년 확인 필요 (생년월일 기준 ' + GRADES_[exp] + ')';
+    }
+  }
   return withLock_(() => {
-    const t = getTerm_(f.term);
-    if (isAcceptOff_(t)) throw new Error('지금은 접수를 받지 않습니다. 담당 선생님께 문의해 주세요.');
-    const name = String(f.name || '').trim();
-    const dob = normalizeDOBString(f.dob);
-    const phone = String(f.phone || '').trim();
-    const guardian = String(f.guardian || '').trim();
-    if (!name) throw new Error('성명을 입력해 주세요.');
-    if (dob.length !== 6) throw new Error('생년월일 6자리를 입력해 주세요.');
-    if (!PHONE_RE.test(phone)) throw new Error('연락처는 010-0000-0000 형식으로 입력해 주세요.');
-    if (t.group === '아동' && !guardian) throw new Error('보호자 성함을 입력해 주세요.');
-    const cond = conditionsOf_(t);
-    checkAge_(cond, dob);
-
-    const selected = Array.isArray(f.selectedCourses) ? f.selectedCourses : [];
-    if (selected.length === 0) throw new Error('과목을 선택해 주세요.');
-    if (selected.length > cond.maxCourses) throw new Error('한 번에 최대 ' + cond.maxCourses + '개까지 신청할 수 있어요.');
-    if (cond.benefits.indexOf(String(f.benefit || '')) === -1) throw new Error('수강료 면제 항목을 다시 선택해 주세요.');
-
-    const byDisplay = {};
-    readCourses_(t).forEach(c => { byDisplay[c.display] = c; });
-    selected.forEach(d => {
-      if (!byDisplay[d]) throw new Error('강좌 정보가 변경되었습니다. 새로고침 후 다시 선택해 주세요.');
-    });
-
     const sheet = respSheet_(t);
     const data = sheet.getDataRange().getValues();
     const hdrs = data[0].map(h => String(h).trim());
 
-    // 학년: 아동 학기는 학년을 꼭 고르고, 강좌의 학년 범위에 맞아야 신청할 수 있음
-    const grade = String(f.grade || '').trim();
-    const gi = gradeIdx_(grade);
-    const needGrade = t.group === '아동' || selected.some(d => byDisplay[d].gradeMin || byDisplay[d].gradeMax);
-    if (needGrade && gi === -1) throw new Error('학년을 골라 주세요.');
-    selected.forEach(d => {
-      const c = byDisplay[d];
-      if (!c.gradeMin && !c.gradeMax) return;
-      const lo = c.gradeMin ? gradeIdx_(c.gradeMin) : 0;
-      const hi = c.gradeMax ? gradeIdx_(c.gradeMax) : GRADES_.length - 1;
-      if (gi < lo || gi > hi) throw new Error('"' + c.name + '" 강좌는 선택한 학년이 대상이 아니에요.');
-    });
-    // 아동: 생년월일로 본 학년과 고른 학년 비교. 한 학년 차이는 '학년 확인 필요'로 남기고, 두 학년 이상은 막음
-    let gradeNote = '';
-    if (t.group === '아동' && gi !== -1) {
-      const exp = expectedGradeIdx_(dob, conditionsOf_(t).refDate);
-      if (exp !== -1) {
-        const diff = Math.abs(exp - gi);
-        if (diff >= 2) throw new Error('생년월일과 선택한 학년이 많이 달라요. 담당 선생님께 문의해 주세요.');
-        if (diff === 1) gradeNote = '학년 확인 필요 (생년월일 기준 ' + GRADES_[exp] + ')';
-      }
-    }
     if (gradeNote && !hdrs.some(h => h.indexOf('학년확인') !== -1)) {
       sheet.getRange(1, hdrs.length + 1).setValue('학년확인');
       hdrs.push('학년확인');
