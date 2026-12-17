@@ -880,6 +880,7 @@ function submitForm(f) {
   }
   // 노인일자리 활동 시간과 겹치는지 (본인 시간만 읽음)
   checkJobTime_(jobTimeOf_(t, name, dob), selected.map(d => byDisplay[d]));
+  const mode = modeOf_(t);
   const restrictions = readRestrictions_(t);
 
   return withLock_(() => {
@@ -940,8 +941,15 @@ function submitForm(f) {
       const day = dayOfHeader_(h);
       if (day) nRow[i] = selected.filter(d => byDisplay[d].type !== '특강' && (byDisplay[d].weekdays || []).indexOf(day) !== -1).join(', ');
     });
+    // 강좌별 결과: 선착순이면 지금 내 순서로 접수완료 / 대기 몇 번 (취소한 사람은 이미 시트에서 빠져 있어 순번 계산과 같음)
+    const items = selected.map(d => {
+      const c = byDisplay[d];
+      if (mode !== '선착순') return { course: c.name, status: '신청' };
+      const pos = countCourse_(data, hdrs, c.name) + 1;
+      return { course: c.name, status: pos <= c.quota ? '접수완료' : '대기 ' + (pos - c.quota) + '번' };
+    });
     sheet.appendRow(nRow);
-    return '접수가 완료되었습니다.';
+    return { msg: '접수가 완료되었습니다.', mode: mode, items: items };
   });
 }
 
@@ -1052,13 +1060,9 @@ function getInitialData(termId) {
     headers.forEach((h, i) => {
       if (isCourseHeader_(h)) colIdx.push(i);
     });
+    // 주 2~3일 강좌는 요일 칸마다 들어가 있으므로 한 신청에서 강좌마다 한 번만 셈
     appData.slice(1).forEach(row => {
-      colIdx.forEach(idx => {
-        String(row[idx] || '').split(', ').forEach(item => {
-          const n = courseNameOf_(item);
-          if (n) appCounts[n] = (appCounts[n] || 0) + 1;
-        });
-      });
+      rowCourses_(row, headers).forEach(n => { appCounts[n] = (appCounts[n] || 0) + 1; });
     });
   }
 
