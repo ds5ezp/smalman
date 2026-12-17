@@ -452,12 +452,28 @@
     return g < 0 || g > 9 ? -1 : g;
   }
 
+  // 생년월일 앞 두 자리 → 출생연도 (서버와 같은 계산: 어르신은 모두 1900년대)
+  function birthYearOf(yy, refY) {
+    if (group === '어르신') return 1900 + yy;
+    return (yy > refY % 100 ? 1900 : 2000) + yy;
+  }
+  // 실제로 있는 날짜인지 (예: 501301, 500230 은 막음)
+  function validDob(dob6, refStr) {
+    if (!/^\d{6}$/.test(dob6)) return false;
+    const m = String(refStr || '').match(/^(\d{4})/);
+    const refY = m ? +m[1] : new Date().getFullYear();
+    const yy = +dob6.slice(0, 2), mm = +dob6.slice(2, 4), dd = +dob6.slice(4, 6);
+    const y = birthYearOf(yy, refY);
+    const d = new Date(y, mm - 1, dd);
+    return d.getFullYear() === y && d.getMonth() === mm - 1 && d.getDate() === dd;
+  }
+
   function ageAt(dob6, refStr) {
     const yy = +dob6.slice(0, 2), mm = +dob6.slice(2, 4), dd = +dob6.slice(4, 6);
     const m = String(refStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
     const now = new Date();
     const ry = m ? +m[1] : now.getFullYear(), rm = m ? +m[2] : now.getMonth() + 1, rd = m ? +m[3] : now.getDate();
-    const by = (yy > ry % 100 ? 1900 : 2000) + yy;
+    const by = birthYearOf(yy, ry);
     let age = ry - by;
     if (rm < mm || (rm === mm && rd < dd)) age--;
     return age;
@@ -726,10 +742,11 @@
       goStep('sNum');
     } else if (stepId === 'sNum') {
       if (form.dob.length !== 6) return alert('생년월일 6자리를 눌러 주세요.');
+      if (!validDob(form.dob, refDate)) return alert('생년월일을 다시 확인해 주세요.\n(예: 1950년 1월 1일 → 500101)');
       if (!/^01[016789]\d{7,8}$/.test(form.phone)) return alert('연락처를 바르게 눌러 주세요.');
       if (window.birthRange) {
         const br = window.birthRange, refY = Number(String(refDate).slice(0, 4)) || new Date().getFullYear();
-        const yy = parseInt(form.dob.slice(0, 2), 10), by = (yy > refY % 100 ? 1900 : 2000) + yy;
+        const yy = parseInt(form.dob.slice(0, 2), 10), by = birthYearOf(yy, refY);
         if (by < br[0] || by > br[1]) return alert('이 배움터는 ' + cutoffText + ' 신청할 수 있어요.');
       } else {
         const age = ageAt(form.dob, refDate);

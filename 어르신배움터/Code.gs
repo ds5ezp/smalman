@@ -467,11 +467,26 @@ function headerIdx_(hdrs, key) {
 
 // 생년월일 6자리(yymmdd)로 만 나이 계산 (한국 시간 기준)
 // 기준일(yyyy-MM-dd, 없으면 오늘) 기준 만 나이
-function ageOf_(dob6, refStr) {
+// 생년월일 앞 두 자리 → 출생연도. 어르신은 모두 1900년대로 봄 (99세 이상 어르신을 2000년대생으로 잘못 보지 않게)
+function birthYearOf_(yy, refY, group) {
+  if (group === '어르신') return 1900 + yy;
+  return (yy > refY % 100 ? 1900 : 2000) + yy;
+}
+
+// 실제로 있는 날짜인지 (예: 501301, 500230 은 막음)
+function validDob_(dob6, refY, group) {
+  if (!/^\d{6}$/.test(String(dob6 || ''))) return false;
+  const yy = +dob6.slice(0, 2), mm = +dob6.slice(2, 4), dd = +dob6.slice(4, 6);
+  const y = birthYearOf_(yy, refY, group);
+  const d = new Date(y, mm - 1, dd);
+  return d.getFullYear() === y && d.getMonth() === mm - 1 && d.getDate() === dd;
+}
+
+function ageOf_(dob6, refStr, group) {
   const yy = parseInt(dob6.slice(0, 2), 10), mm = parseInt(dob6.slice(2, 4), 10), dd = parseInt(dob6.slice(4, 6), 10);
   if (isNaN(yy) || isNaN(mm) || isNaN(dd)) return NaN;
   const ref = parseRef_(refStr);
-  const by = (yy > ref.y % 100 ? 1900 : 2000) + yy;
+  const by = birthYearOf_(yy, ref.y, group);
   let age = ref.y - by;
   if (ref.m < mm || (ref.m === mm && ref.d < dd)) age--;
   return age;
@@ -522,7 +537,7 @@ function conditionsOf_(t) {
     const start = scheduleOf_(t).start;
     refDate = start ? Utilities.formatDate(start, 'GMT+9', 'yyyy-MM-dd') : '';
   }
-  const cond = { ageMin: min, ageMax: max, maxCourses: maxCourses, benefits: benefits, waitAllowed: waitAllowed, refDate: refDate };
+  const cond = { ageMin: min, ageMax: max, maxCourses: maxCourses, benefits: benefits, waitAllowed: waitAllowed, refDate: refDate, group: t.group || '어르신' };
   // 출생연도 방식이면 '2012년 1월 1일 ~ 2018년 12월 31일 출생' 형식으로 안내
   const bMode = txt('B16');
   const bFrom = parseInt(txt('B17'), 10), bTo = parseInt(txt('B18'), 10);
@@ -556,13 +571,13 @@ function checkAge_(cond, dob6) {
   // 출생연도 방식: 출생연도가 시작~끝 사이인지만 확인 (예: 2012 ~ 2018)
   if (cond.birthFrom && cond.birthTo) {
     const yy = parseInt(String(dob6).slice(0, 2), 10);
-    const by = (yy > parseRef_(cond.refDate).y % 100 ? 1900 : 2000) + yy;
+    const by = birthYearOf_(yy, parseRef_(cond.refDate).y, cond.group);
     if (isNaN(by) || by < cond.birthFrom || by > cond.birthTo) {
       throw new Error('이 배움터는 ' + cond.cutoffText + ' 신청할 수 있어요.');
     }
     return;
   }
-  const age = ageOf_(dob6, cond.refDate);
+  const age = ageOf_(dob6, cond.refDate, cond.group);
   if (isNaN(age) || age < cond.ageMin || age > cond.ageMax) {
     throw new Error('이 배움터는 ' + cond.cutoffText + ' 신청할 수 있어요.\n(만 ' + cond.ageMin + '세 이상' + (cond.ageMax >= 120 ? '' : ' ~ ' + cond.ageMax + '세 이하') + ', 기준일 ' + cond.refDate + ')');
   }
@@ -737,10 +752,11 @@ function submitForm(f) {
   const phone = String(f.phone || '').trim();
   const guardian = String(f.guardian || '').trim();
   if (!name) throw new Error('성명을 입력해 주세요.');
-  if (dob.length !== 6) throw new Error('생년월일 6자리를 입력해 주세요.');
+  if (String(f.dob || '').replace(/[^0-9]/g, '').length !== 6) throw new Error('생년월일 6자리를 입력해 주세요.');
   if (!PHONE_RE.test(phone)) throw new Error('연락처는 010-0000-0000 형식으로 입력해 주세요.');
   if (t.group === '아동' && !guardian) throw new Error('보호자 성함을 입력해 주세요.');
   const cond = conditionsOf_(t);
+  if (!validDob_(dob, parseRef_(cond.refDate).y, cond.group)) throw new Error('생년월일을 다시 확인해 주세요. (예: 1950년 1월 1일 → 500101)');
   checkAge_(cond, dob);
 
   const selected = Array.isArray(f.selectedCourses) ? f.selectedCourses : [];
@@ -821,7 +837,7 @@ function submitForm(f) {
       if (h.indexOf('학년') !== -1) { nRow[i] = grade; return; }
       if (h.indexOf('특강') !== -1) { nRow[i] = selected.filter(d => byDisplay[d].type === '특강').join(', '); return; }
       if (h.indexOf('성명') !== -1) { nRow[i] = name; return; }
-      if (h.indexOf('생년월일') !== -1) { nRow[i] = dob; return; }
+      if (h.indexOf('생년월일') !== -1) { nRow[i] = "'" + dob; return; }
       if (h.indexOf('성별') !== -1) { nRow[i] = String(f.gender || ''); return; }
       if (h.indexOf('연락처') !== -1) { nRow[i] = "'" + phone; return; }
       if (h.indexOf('면제') !== -1) { nRow[i] = String(f.benefit || ''); return; }
