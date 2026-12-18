@@ -435,7 +435,8 @@ function doGet(e) {
     pageTitle = t.name + ' 신청 및 결과 조회';
     offNotice = pauseMsg_(t);
   } else if (s.start && now < s.start) {
-    return showMessage('접수 준비 중', '접수 시작 전입니다. 접수 시작 후 다시 방문해 주세요.');
+    const when = Utilities.formatDate(s.start, 'Asia/Seoul', 'yyyy. MM. dd. HH시 mm분');
+    return showMessage('접수 준비 중', when + '부터 접수합니다. 그때 다시 방문해 주세요.');
   } else {
     fileName = 'index';
     pageTitle = t.name + ' 신청';
