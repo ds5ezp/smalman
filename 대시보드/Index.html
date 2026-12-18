@@ -2313,12 +2313,32 @@
         if (a.dataset.module === module && group) group.classList.remove('collapsed');
       });
       if (MODULE_TABS[module]) showTab(MODULE_TABS[module]);
+      // 홈은 탭을 누를 때마다 새로 읽고, 나머지는 처음 열 때만 읽어서 탭 전환을 빠르게 함 (새로고침하면 전부 다시 읽음)
+      const firstOpen = !modLoaded[module];
+      modLoaded[module] = true;
       if (module === 'home') loadHome();
-      if (module === 'submit') loadSubmit();
-      if (module === 'business') loadBusiness();
+      if (firstOpen && module === 'submit') loadSubmit();
+      if (firstOpen && module === 'business') loadBusiness();
       if (module === 'press' && !state.press) loadPress(false);
       if (module === 'mycal') loadMyCalendar();
+      saveModuleTabs_();
       window.scrollTo(0, 0);
+    }
+
+    // 열어 둔 탭을 브라우저에 저장해 새로고침 후에도 유지 (본인 화면 설정, 실패해도 무시)
+    const modLoaded = {};
+    const TABS_KEY = 'dashboardOpenTabs';
+    function saveModuleTabs_() {
+      try { localStorage.setItem(TABS_KEY, JSON.stringify({ open: openModules, active: activeModule })); } catch (e) {}
+    }
+    function restoreModuleTabs_() {
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem(TABS_KEY) || 'null'); } catch (e) {}
+      const ok = m => m && m !== 'home' && document.querySelector('.sidebar .module[data-module="' + m + '"]');
+      if (saved && Array.isArray(saved.open)) {
+        saved.open.forEach(m => { if (ok(m) && openModules.indexOf(m) === -1) openModules.push(m); });
+      }
+      showModule(saved && ok(saved.active) ? saved.active : 'home');
     }
 
     // 로그아웃: 구글 계정에서 로그아웃한 뒤 업무포털 주소로 돌아옴 → 로그인 화면이 나옴
@@ -6862,7 +6882,7 @@
       const p = boot.profile || {};
       // 예: 복지사업팀 · 홍길동 사회복지사
       document.getElementById('userName').textContent = [p.dept, [p.name, p.title].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
-      showModule('home');
+      restoreModuleTabs_();
       refreshActionBanner();
       document.getElementById('linkDisplay').href = boot.lobby.displayUrl;
       document.getElementById('lobbyPreviewNewTab').href = boot.lobby.displayUrl;
