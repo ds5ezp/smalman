@@ -1150,7 +1150,7 @@ function deleteApplicantByVerification(name, dob, phone, termId) {
         backupRowValues_(sheet, snap, '본인직접취소');
         deleteSameRow_(sheet, snap);
       });
-      courseList.forEach(c => logPromotions_(t, c, beforeMap[c], courseQueue_(t, c), '본인취소(전체)'));
+      courseList.forEach(c => logPromotions_(t, c, beforeMap[c], courseQueue_(t, c), '본인취소(전체) · 취소한 분: ' + name));
       return { success: true, msg: '✅ 접수가 취소되었습니다. 접수 순번은 취소 기록으로 남아요.' };
     });
   } catch (e) {
@@ -1258,7 +1258,7 @@ function cancelCourseByVerification(name, dob, phone, courseName, termId) {
       }
       const beforeQueue = courseQueue_(t, cname);
       removeCourseFromRows_(sheet, hdrs, data, rows, cname, '본인직접취소(' + cname + ')');
-      logPromotions_(t, cname, beforeQueue, courseQueue_(t, cname), '본인취소');
+      logPromotions_(t, cname, beforeQueue, courseQueue_(t, cname), '본인취소 · 취소한 분: ' + name);
       return { success: true, msg: '✅ "' + cname + '" 강좌 접수를 취소했습니다. 다른 강좌 신청은 그대로예요.' };
     });
   } catch (e) {

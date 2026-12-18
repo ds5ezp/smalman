@@ -1549,7 +1549,7 @@ function cancelLearnCourse(row, courseName, name, dob, termId, reason) {
         if (newRow[i] !== String(vals[i] || '')) sheet.getRange(at, i + 1).setValue(newRow[i]);
       });
     }
-    learnLogPromotions_(form, cname, beforeQueue, learnQueueSnapshot_(form, t, info, cname), '관리자 취소: ' + why);
+    learnLogPromotions_(form, cname, beforeQueue, learnQueueSnapshot_(form, t, info, cname), '관리자 취소(' + name + '): ' + why);
     log_('배움터 강좌 취소', t.name + ' / ' + target.name + ' (' + target.dob + ') ' + cname);
     return getLearnApplicants(t.id);
   });
@@ -1571,7 +1571,7 @@ function cancelLearnApplicant(row, name, dob, termId, reason) {
     target.courses.forEach(c => { beforeMap[c] = learnQueueSnapshot_(form, t, info, c); });
     learnBackupRow_(sheet, learnLocate_(form, t, target), '관리자접수취소(대시보드) 사유: ' + why);
     sheet.deleteRow(learnLocate_(form, t, target));
-    target.courses.forEach(c => learnLogPromotions_(form, c, beforeMap[c], learnQueueSnapshot_(form, t, info, c), '관리자 취소: ' + why));
+    target.courses.forEach(c => learnLogPromotions_(form, c, beforeMap[c], learnQueueSnapshot_(form, t, info, c), '관리자 취소(' + name + '): ' + why));
     log_('배움터 접수 취소', t.name + ' / ' + target.name + ' (' + target.dob + ') ' + target.courses.join(', '));
     return getLearnApplicants(t.id);
   });
