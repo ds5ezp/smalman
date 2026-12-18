@@ -1631,6 +1631,36 @@ function learnPromoRecent_(t) {
   return sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().filter(r => r[0] instanceof Date && r[0].getTime() >= since).length;
 }
 
+// 최근 3일 승계 목록: 강좌별로 묶고, 강좌 안에서 사람별로 정리 (처리할 일 칩 팝업용)
+function getLearnPromoList() {
+  requireUser_();
+  const since = Date.now() - 3 * 86400000;
+  const byCourse = {};
+  listLearnTerms_().forEach(lt => {
+    try {
+      const t = getLearnTerm_(lt.id);
+      const sh = learnForm_(t).getSheetByName(LEARN_PROMO_TAB);
+      if (!sh || sh.getLastRow() < 2) return;
+      sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues().forEach(r => {
+        if (!(r[0] instanceof Date) || r[0].getTime() < since) return;
+        const course = String(r[1] || '').trim() || '(강좌 없음)';
+        const name = String(r[2] || '').trim();
+        const dob = String(r[3] || '').replace(/^'/, '');
+        const key = name + '|' + dob.replace(/[^0-9]/g, '');
+        const c = byCourse[course] || (byCourse[course] = { course: course, people: {} });
+        const p = c.people[key] || (c.people[key] = { name: name, dob: dob, term: lt.name, items: [] });
+        p.items.push({ time: fmt_(r[0], 'MM/dd HH:mm'), reason: String(r[5] || '') });
+      });
+    } catch (e) {
+      // 한 학기 설정이 잘못되어도 나머지 학기는 계속 확인
+    }
+  });
+  return Object.keys(byCourse).sort().map(k => ({
+    course: k,
+    people: Object.keys(byCourse[k].people).map(pk => byCourse[k].people[pk]).sort((a, b) => a.name.localeCompare(b.name))
+  }));
+}
+
 // ---------- 추첨 ----------
 
 function learnCourseApplicants_(form, course, t) {

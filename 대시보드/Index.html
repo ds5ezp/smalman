@@ -1731,6 +1731,15 @@
 
   <!-- 시설보수 세부 내용 -->
   <!-- 접수 초기화 확인 -->
+  <div class="modal fade" id="learnPromoModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title">배움터 대기 승계 (최근 3일)</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body" id="learnPromoBody"></div>
+        <div class="modal-footer"><button class="btn btn-light" data-bs-dismiss="modal">닫기</button></div>
+      </div>
+    </div>
+  </div>
   <div class="modal fade" id="learnCancelModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
@@ -3639,7 +3648,7 @@
         }
         if (bx.status === 'fulfilled') {
           bx.value.learnDeadline.forEach(l => chip('btn-danger', l.name + ' 접수 마감 D-' + l.days, 'learn'));
-          if (bx.value.learnPromo) chip('btn-warning', '배움터 대기 승계 ' + bx.value.learnPromo + '건 (최근 3일)', 'learn');
+          if (bx.value.learnPromo) chips.push('<button type="button" class="btn btn-sm btn-warning me-2 mb-1" onclick="showLearnPromo()">' + esc('배움터 대기 승계 ' + bx.value.learnPromo + '건 (최근 3일)') + '</button>');
           if (bx.value.staffUnwritten) chip('btn-warning', '월례회 미작성 ' + bx.value.staffUnwritten + '명', 'meeting');
         }
         const el = document.getElementById('actionBanner');
@@ -5840,6 +5849,20 @@
     }
 
     // ---------- 합격자 대장 ----------
+    function showLearnPromo() {
+      const body = document.getElementById('learnPromoBody');
+      body.innerHTML = '<div class="text-muted small">불러오는 중…</div>';
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('learnPromoModal')).show();
+      run('getLearnPromoList').then(groups => {
+        if (!groups.length) { body.innerHTML = '<div class="text-muted small">최근 3일 승계 기록이 없습니다.</div>'; return; }
+        body.innerHTML = groups.map(g =>
+          '<div class="mb-3"><div class="fw-bold border-bottom pb-1 mb-2">' + esc(g.course) + ' <span class="badge text-bg-warning">' + g.people.length + '명</span></div>' +
+          g.people.map(p => '<div class="mb-2"><div><span class="fw-bold">' + esc(p.name) + '</span> <span class="small text-muted">' + esc(p.dob) + ' · ' + esc(p.term) + '</span></div>' +
+            p.items.map(it => '<div class="small text-muted ms-2">' + esc(it.time) + ' · ' + esc(it.reason) + '</div>').join('') + '</div>').join('') +
+          '</div>').join('');
+      }).catch(fail);
+    }
+
     function loadWinners() {
       run('getLearnWinners', learnTermId()).then(w => {
         state.winners = w;
