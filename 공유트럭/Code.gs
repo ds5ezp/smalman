@@ -381,6 +381,11 @@ function submitReservation(formObject) {
     }
     if (!/^\d{6,12}$/.test(String(formObject.accessPin || ''))) return { success: false, message: '조회 비밀번호는 숫자 6~12자리로 설정해 주세요.' };
     if (!formObject.managerEmail || !/^\S+@\S+\.\S+$/.test(String(formObject.managerEmail))) return { success: false, message: '담당자 이메일 주소를 확인해 주세요.' };
+    // 운전자 2는 선택. 이름을 적었으면 연락처도 필요
+    const driver2Name = String(formObject.driver2Name || '').trim();
+    const driver2Phone = String(formObject.driver2Phone || '').trim();
+    if (driver2Name && !driver2Phone) return { success: false, message: '운전자 2의 연락처를 입력해 주세요.' };
+    if (!formObject.driverPledge) return { success: false, message: '신청한 운전자만 운전한다는 내용에 동의해 주세요.' };
 
     const todayStr = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyyMMdd');
     const reservationId = 'REQ_' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyyMMdd_HHmmss') + '_' + Utilities.getUuid().slice(0, 8);
@@ -421,7 +426,9 @@ function submitReservation(formObject) {
       '',
       formObject.managerEmail,
       hashReservationPin_(formObject.accessPin),
-      beneficiaryCount
+      beneficiaryCount,
+      driver2Name,
+      driver2Name ? phoneText_(driver2Phone) : ''
     ]);
 
     sendNotificationEmail(formObject.managerEmail, '접수', {
@@ -802,6 +809,8 @@ function getAdminReservations(password) {
         managerPhone: row[4] || '',
         driverName: row[5] || '',
         driverPhone: row[6] || '',
+        driver2Name: row[25] || '',
+        driver2Phone: row[26] || '',
         licenseType: row[7] || '',
         startDate: formatDateSafe(row[10]),
         endDate: formatDateSafe(row[11]),
@@ -1130,11 +1139,12 @@ function sendNotificationEmail(toEmail, status, details) {
         <div style="font-size: 14px; color: #1e293b; line-height: 1.7;">
           • <strong>예약번호:</strong> ${details.reservationId}<br>
           • <strong>차량번호:</strong> ${VEHICLE_INFO.plateNumber}<br>
-          • <strong>지정운전자:</strong> ${details.driverName}<br>
+          • <strong>지정운전자:</strong> ${details.driverName}${details.driver2Name ? ' / ' + details.driver2Name : ''}<br>
           • <strong>대여일정:</strong> ${details.startDate} ~ ${details.endDate}
         </div>
       </div>
       <div style="background-color: #fffbeb; border: 1px solid #fef3c7; border-radius: 8px; padding: 14px; font-size: 13px; color: #92400e; line-height: 1.6;">
+        <strong>[운전자 준수사항]</strong> 신청서에 적은 운전자(운전자 1 또는 2)만 운전할 수 있습니다. 다른 사람이 운전하지 않도록 해 주세요.<br><br>
         <strong>[전동 윙바디 3대 핵심 안전수칙]</strong><br>
         1. <strong>전고 확인:</strong> 차량 전고 약 2.7m로 지하주차장 진입을 엄금합니다.<br>
         2. <strong>공간 확보:</strong> 전동 윙 개방 전 상부/반경 2m 장애물을 반드시 확인하세요.<br>
@@ -1217,12 +1227,14 @@ function updateReservationStatusByAdmin(password, reservationId, newStatus, admi
         resSheet.getRange(row, 22).setValue(adminNotes);
       }
 
-      const rowData = resSheet.getRange(row, 1, 1, 25).getValues()[0];
+      const rowData = resSheet.getRange(row, 1, 1, 27).getValues()[0];
       const details = {
         reservationId: rowData[0],
         agencyName: rowData[2],
         driverName: rowData[5],
         driverPhone: rowData[6],
+        driver2Name: rowData[25] || '',
+        driver2Phone: rowData[26] || '',
         startDate: new Date(rowData[10]),
         endDate: new Date(rowData[11]),
         purpose: rowData[12],
@@ -1238,7 +1250,7 @@ function updateReservationStatusByAdmin(password, reservationId, newStatus, admi
           details.startDate,
           details.endDate,
           {
-            description: `예약번호: ${details.reservationId}\n사용목적: ${details.purpose}\n운전자: ${details.driverName} (${details.driverPhone})\n경로: ${details.destination}\n수혜인원: ${details.beneficiaryCount}명`
+            description: `예약번호: ${details.reservationId}\n사용목적: ${details.purpose}\n운전자: ${details.driverName} (${details.driverPhone})${details.driver2Name ? '\n운전자2: ' + details.driver2Name + ' (' + details.driver2Phone + ')' : ''}\n경로: ${details.destination}\n수혜인원: ${details.beneficiaryCount}명`
           }
         );
         sendNotificationEmail(details.managerEmail, '승인', details);
@@ -1295,6 +1307,7 @@ function searchReservationsForCheckin(agencyKeyword, pin) {
         reservationId: resId,
         agencyName: row[2],
         driverName: row[5],
+        driver2Name: row[25] || '',
         startDate: Utilities.formatDate(new Date(row[10]), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'),
         endDate: Utilities.formatDate(new Date(row[11]), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'),
         purpose: row[12],

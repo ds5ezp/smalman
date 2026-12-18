@@ -374,6 +374,7 @@
             <div class="row g-2 mb-2 small">
               <div class="col-md-6">
                 <div><strong>운전자:</strong> ${escapeHtml(item.driverName)} (${escapeHtml(item.driverPhone)})</div>
+                ${item.driver2Name ? '<div><strong>운전자2:</strong> ' + escapeHtml(item.driver2Name) + ' (' + escapeHtml(item.driver2Phone) + ')</div>' : ''}
                 <div><strong>일정:</strong> ${escapeHtml(item.startDate)} ~ ${escapeHtml(item.endDate)}</div>
               </div>
               <div class="col-md-6">

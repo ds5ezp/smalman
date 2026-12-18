@@ -483,6 +483,27 @@
             <input type="tel" class="form-control" id="driverPhone" name="driverPhone" required>
           </div>
         </div>
+        <div class="row g-2 mb-2">
+          <div class="col-6">
+            <label class="form-label" for="driver2Name">운전자 2 성명 <span class="small text-muted">(선택)</span></label>
+            <input type="text" class="form-control" id="driver2Name" name="driver2Name">
+          </div>
+          <div class="col-6">
+            <label class="form-label" for="driver2Phone">운전자 2 연락처 <span class="small text-muted">(선택)</span></label>
+            <input type="tel" class="form-control" id="driver2Phone" name="driver2Phone">
+          </div>
+        </div>
+        <div class="alert alert-warning small py-2 mb-2">
+          차량은 <strong>신청서에 적은 운전자(운전자 1·2)만</strong> 운전할 수 있습니다. 다른 사람이 운전하면 안 됩니다.
+        </div>
+        <div class="agreement-item mb-2">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="driverPledge" required id="chkPledge">
+            <label class="form-check-label small" for="chkPledge">
+              <strong>[필수]</strong> 신청한 운전자만 운전하겠습니다.
+            </label>
+          </div>
+        </div>
         <div class="mb-3">
           <label class="form-label" for="licenseType">운전면허 종별 <span class="text-danger">*</span></label>
           <select class="form-select" id="licenseType" name="licenseType" required>
@@ -1787,6 +1808,7 @@
             <div class="row g-2 mb-2 small">
               <div class="col-md-6">
                 <div><strong>운전자:</strong> ${item.driverName} (${item.driverPhone})</div>
+                ${item.driver2Name ? '<div><strong>운전자2:</strong> ' + item.driver2Name + ' (' + item.driver2Phone + ')</div>' : ''}
                 <div><strong>일정:</strong> ${item.startDate} ~ ${item.endDate}</div>
               </div>
               <div class="col-md-6">
@@ -2275,7 +2297,7 @@
                 </div>
                 <div class="small text-muted mb-3" style="line-height: 1.6;">
                   <div>• <strong>예약번호:</strong> ${escapeHtml(item.reservationId)}</div>
-                  <div>• <strong>운전자:</strong> ${escapeHtml(item.driverName)} | <strong>목적:</strong> ${escapeHtml(item.purpose)}</div>
+                  <div>• <strong>운전자:</strong> ${escapeHtml(item.driverName)}${item.driver2Name ? ' / ' + escapeHtml(item.driver2Name) : ''} | <strong>목적:</strong> ${escapeHtml(item.purpose)}</div>
                   <div>• <strong>수혜인원:</strong> ${escapeHtml(item.beneficiaryCount)}명</div>
                   <div>• <strong>대여일정:</strong> ${escapeHtml(item.startDate)} ~ ${escapeHtml(item.endDate)}</div>
                 </div>
@@ -2456,6 +2478,7 @@
                 <tr><th class="text-muted fw-normal" style="width:90px">기관</th><td>${e(item.agencyName)}</td></tr>
                 <tr><th class="text-muted fw-normal">담당자</th><td>${e(item.managerName)} (${e(item.managerPhone)})</td></tr>
                 <tr><th class="text-muted fw-normal">운전자</th><td>${e(item.driverName)} (${e(item.driverPhone)})</td></tr>
+                ${item.driver2Name ? '<tr><th class="text-muted fw-normal">운전자 2</th><td>' + e(item.driver2Name) + ' (' + e(item.driver2Phone) + ')</td></tr>' : ''}
                 <tr><th class="text-muted fw-normal">대여기간</th><td>${e(item.startDate)} ~ ${e(item.endDate)}</td></tr>
                 <tr><th class="text-muted fw-normal">목적</th><td>${e(item.purpose)}</td></tr>
                 <tr><th class="text-muted fw-normal">행선지</th><td>${e(item.destination)}</td></tr>
