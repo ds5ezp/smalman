@@ -799,6 +799,29 @@ function apiNotices(key) {
   return out;
 }
 
+// 본문 칸 이름을 모를 때: 링크(메뉴)가 적고 글자가 가장 많은 <div>/<td> 를 고릅니다.
+function guessBody_(html) {
+  var cands = [], re = /<(div|td|article|section)\b[^>]*>/gi, m, n = 0;
+  html = html.replace(/<(header|nav|footer)\b[\s\S]*?<\/\1>/gi, '');
+  while ((m = re.exec(html)) !== null && n++ < 800) {
+    var tag = m[1].toLowerCase(), start = m.index + m[0].length, depth = 1, tr = new RegExp('<(\\/?)' + tag + '\\b[^>]*>', 'gi'), t;
+    tr.lastIndex = start;
+    while (depth && (t = tr.exec(html)) !== null) depth += t[1] ? -1 : 1;
+    if (!t) continue;
+    var inner = html.slice(start, t.index);
+    var text = stripTags_(inner).length;
+    var links = (inner.match(/<a\b[\s\S]*?<\/a>/gi) || []).reduce(function (a, x) { return a + stripTags_(x).length; }, 0);
+    var forms = (inner.match(/<(input|select|button|li)\b/gi) || []).length;
+    var score = text - 3 * links - 20 * forms;
+    if (score > 40) cands.push({ s: score, len: text, html: inner });
+  }
+  if (!cands.length) return '';
+  // 점수가 높은 칸 가운데, 점수를 거의 다 가진 가장 작은(안쪽) 칸 = 본문
+  var top = Math.max.apply(null, cands.map(function (c) { return c.s; }));
+  var pick = cands.filter(function (c) { return c.s >= top * 0.7; }).sort(function (a, b) { return a.len - b.len; })[0];
+  return pick.html;
+}
+
 // 학교 소식 글 하나의 본문과 첨부 파일 이름을 읽어요. 설정한 학교 홈페이지 주소만 엽니다.
 function apiNoticeBody(key, link) {
   check_(key);
@@ -809,13 +832,19 @@ function apiNoticeBody(key, link) {
     return (u.match(/^https?:\/\/([^\/?#]+)/i) || [])[1] === host;
   });
   if (!ok) throw new Error('설정한 학교 홈페이지의 글만 열 수 있어요');
-  var c = CacheService.getScriptCache(), ck = 'ntb_' + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, link)).slice(0, 16);
+  var c = CacheService.getScriptCache(), ck = 'ntb2_' + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, link)).slice(0, 16);
   var hit = c.get(ck); if (hit) return JSON.parse(hit);
   var got = fetchSite_(link), html = got.html || '';
-  var files = [], seen = {}, m, fre = /<a\b[^>]*(?:download|atchFile|fileDown|FileDown|fileSn)[^>]*>([\s\S]*?)<\/a>/gi;
+  if (got.code !== 200) throw new Error('학교 홈페이지 응답 ' + got.code);
+  html = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<!--[\s\S]*?-->/gi, '');
+  var files = [], seen = {}, m, fre = /<a\b([^>]*(?:download|atchFile|fileDown|FileDown|fileSn|\.pdf)[^>]*)>([\s\S]*?)<\/a>/gi;
   while ((m = fre.exec(html)) !== null) {
-    var fn = stripTags_(m[1]).replace(/^(첨부\s*파일|다운로드|내려받기|미리보기|바로보기)\s*/, '').trim();
-    if (fn && fn.length > 2 && !seen[fn] && /\.[a-z0-9]{2,5}\b/i.test(fn)) { seen[fn] = 1; files.push(fn.slice(0, 80)); }
+    var fn = stripTags_(m[2]).replace(/^(첨부\s*파일|다운로드|내려받기|미리보기|바로보기)\s*/, '').trim();
+    var fh = ((m[1].match(/href\s*=\s*["']([^"']+)["']/i) || [])[1] || '').replace(/&amp;/g, '&');
+    if (fn && fn.length > 2 && !seen[fn] && /\.[a-z0-9]{2,5}\b/i.test(fn)) {
+      seen[fn] = 1;
+      files.push({ name: fn.slice(0, 80), url: fh && !/^(javascript:|#)/i.test(fh) ? absUrl_(got.url, fh) : '', pdf: /\.pdf\b/i.test(fn) });
+    }
   }
   var body = '';
   var cre = /<(div|td|section)\b[^>]*(?:class|id)\s*=\s*["'][^"']*(?:bbsV_cont|view_con|viewCon|bbs_con|nttCn|ntt_cn|board_view_con|view_content|viewContent|bbs-view-content|txt_area|substance|contents?_?view)[^"']*["'][^>]*>([\s\S]*?)<\/\1>/i;
@@ -827,9 +856,13 @@ function apiNoticeBody(key, link) {
     while (depth && (t2 = tr.exec(html)) !== null) depth += t2[1] ? -1 : 1;
     body = html.slice(start, t2 ? t2.index : html.length);
   }
+  if (!stripTags_(body)) body = guessBody_(html);  // 이름표로 못 찾으면 글자가 가장 많은 칸을 본문으로
   body = String(body).replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|tr|h\d)>/gi, '\n');
   body = stripTags_(body.replace(/\n/g, ' @@NL@@ ')).replace(/(\s*@@NL@@\s*)+/g, '\n').trim();
+  // 제목·날짜 같은 머리말이 같이 잡히면 그대로 두고, 너무 길면 자르기
   var out = { body: body.slice(0, 3000), files: files.slice(0, 10) };
+  if (!out.body && !out.files.length) throw new Error('글 화면에서 본문을 찾지 못했어요');
+  if (!out.body && out.files.some(function (f) { return f.pdf; })) out.pdfOnly = true;
   c.put(ck, JSON.stringify(out), 3600);
   return out;
 }
@@ -1319,6 +1352,15 @@ function testAll() {
   run('학사일정', function () { return apiSchoolEvents(k); });
   run('영어 단어', function () { return apiWords(k); });
   run('학교 사진첩', function () { if (!CONFIG.SCHOOL_GALLERY_URL) return '주소 없음'; var u = schoolGallery_(CONFIG.SCHOOL_GALLERY_URL, 6); var one = apiPhoto(k, '', u[0]) ? '첫 사진 받기 성공' : ''; return u.length + '장 찾음 · ' + one; });
+  run('학교 소식 본문', function () {
+    return apiNotices(k).map(function (b) {
+      var it = b.items && b.items[0];
+      if (!it) return b.school + ' ' + b.board + ': 글 없음';
+      if (!it.link) return b.school + ' ' + b.board + ': 글 주소를 못 찾음';
+      try { var r = apiNoticeBody(k, it.link); return b.school + ' ' + b.board + ': 본문 ' + r.body.length + '자 "' + r.body.slice(0, 30) + '" · 첨부 ' + r.files.map(function (f) { return f.name; }).join(', '); }
+      catch (e) { return b.school + ' ' + b.board + ': ' + e.message + ' (' + it.link + ')'; }
+    });
+  });
   run('학교 공지', function () { return apiNotices(k).map(function (b) { return b.school + ' ' + b.board + ': ' + (b.error || b.items.length + '건 · 최근 "' + b.items[0].title + '"'); }); });
   if (CONFIG.GEMINI_API_KEY) run('제미나이 목소리', function () { return geminiTts_('안녕하세요. 테스트입니다.', 'Aoede').length + ' 글자 크기의 음성 생성됨'; });
   if (CONFIG.GCP_TTS_KEY) run('클라우드 목소리', function () { return cloudTts_('안녕하세요. 테스트입니다.', 'Aoede').length + ' 글자 크기의 음성 생성됨'; });

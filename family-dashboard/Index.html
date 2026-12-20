@@ -130,6 +130,8 @@
   .ntv-b { flex: 1; overflow-y: auto; font-size: 1.8rem; line-height: 1.55; white-space: pre-line; color: var(--text); }
   .ntv-f { margin-top: 1rem; font-size: 1.45rem; color: var(--sub); }
   .ntv-f div::before { content: '📎 '; }
+  .ntv-f .ntv-link { color: var(--text); text-decoration: underline; padding: .3rem 0; }
+  .ntv-f .pdf { background: #c0392b; color: #fff; font-size: 1.1rem; border-radius: .3rem; padding: 0 .3rem; }
   .ntv-x { align-self: flex-end; margin-top: 1rem; font-size: 1.5rem; color: var(--sub); border: 1px solid var(--line); border-radius: .8rem; padding: .4rem 1rem; }
   .briefbtn { position: fixed; left: .5rem; bottom: 3.4rem; z-index: 36; font-size: 1.3rem; color: var(--text); background: rgba(30,33,39,.85);
     border: 1px solid var(--line); border-radius: .8rem; padding: .35rem .7rem; opacity: .7; }
@@ -744,10 +746,13 @@
     $('ntvB').textContent = '본문을 불러오는 중…'; $('ntvF').innerHTML = '';
     $('ntv').className = 'ntv on';
     if (!link && !DEMO) { $('ntvB').textContent = '본문을 못 가져왔어요. (글 주소를 찾지 못했어요)'; return; }
-    var p = DEMO ? Promise.resolve({ body: '예시 본문입니다.\n겨울방학 동안 도서관은 평일 오전 9시부터 오후 3시까지 운영합니다.', files: ['겨울방학 안내문.hwp'] }) : api('apiNoticeBody', link);
+    var p = DEMO ? Promise.resolve({ body: '예시 본문입니다.\n겨울방학 동안 도서관은 평일 오전 9시부터 오후 3시까지 운영합니다.', files: [{ name: '겨울방학 안내문.pdf', url: '', pdf: true }] }) : api('apiNoticeBody', link);
     p.then(function (r) {
-      $('ntvB').textContent = r.body || '본문을 못 가져왔어요. (첨부 파일로만 올린 글일 수 있어요)';
-      $('ntvF').innerHTML = (r.files || []).map(function (f) { return '<div>' + esc(f) + '</div>'; }).join('');
+      $('ntvB').textContent = r.body || (r.pdfOnly ? '📄 PDF 첨부로 올라온 글이에요. 아래 파일을 누르면 열려요.' : '본문을 못 가져왔어요. (첨부 파일로만 올린 글일 수 있어요)');
+      $('ntvF').innerHTML = (r.files || []).map(function (f) {
+        if (typeof f === 'string') f = { name: f };
+        return '<div class="' + (f.url ? 'ntv-link' : '') + '" data-url="' + esc(f.url || '') + '">' + (f.pdf ? '<b class="pdf">PDF</b> ' : '') + esc(f.name) + (f.url ? ' ↗' : '') + '</div>';
+      }).join('');
     }).catch(function (e) { $('ntvB').textContent = '본문을 못 가져왔어요. ' + msg(e); });
   }
 
@@ -1091,6 +1096,8 @@
     var t = ev.target;
     cyclePause();
     if (t.closest('#zclose') || t.closest('#scrim')) { zoomClose(); return; }
+    var fl = t.closest('.ntv-link');
+    if (fl) { try { window.open(fl.getAttribute('data-url'), '_blank'); } catch (e) {} zoomIdle(); return; }  // 첨부 파일(PDF)은 새 창으로
     if (t.closest('#ntv')) { $('ntv').className = 'ntv'; zoomIdle(); return; }
     var ntRow = t.closest('.nt');
     if (ntRow && zoomed && zoomed.id === 'mealsCard') { openNotice(ntRow); zoomIdle(); return; }  // 크게 본 학교 소식에서 글을 누르면 본문
