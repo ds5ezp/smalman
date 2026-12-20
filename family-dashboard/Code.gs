@@ -643,8 +643,11 @@ function apiNotices(key) {
     var item = { school: labelOf(b.school), board: b.board, items: [] };
     try {
       var url = b.url || findBoardUrl_(b.school, b.board);
+      if (b.url && !/^https?:/i.test(url)) url = 'https://' + url.replace(/^\/+/, '');
       var res = UrlFetchApp.fetch(url, { headers: UA, followRedirects: true, muteHttpExceptions: true });
-      if (res.getResponseCode() !== 200) throw new Error('홈페이지 응답 ' + res.getResponseCode());
+      var rc = res.getResponseCode();
+      if (rc === 403 || rc === 401) throw new Error('학교 홈페이지가 구글 서버 접속을 막았어요 (응답 ' + rc + ')');
+      if (rc !== 200) throw new Error('홈페이지 응답 ' + rc);
       item.items = parseBoard_(res.getContentText('UTF-8')).slice(0, 8);
       if (!item.items.length) item.error = '목록을 읽지 못했어요 (홈페이지 구조가 달라요)';
     } catch (e) {
@@ -652,7 +655,9 @@ function apiNotices(key) {
     }
     return item;
   });
-  cache.put(ck, JSON.stringify(out), 3600);
+  // 하나라도 실패하면 10분만 기억해서, 시트에 주소를 고치면 금방 다시 시도해요.
+  var anyErr = out.some(function (b) { return b.error; });
+  cache.put(ck, JSON.stringify(out), anyErr ? 600 : 3600);
   return out;
 }
 
