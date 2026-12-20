@@ -555,6 +555,33 @@ function apiSchoolEvents(key) {
 // 홈페이지 구조가 바뀌면 멈출 수 있어요. 그때는 시트 '학교 공지' 탭에 게시판 주소를 직접 넣어보세요.
 var UA = { 'User-Agent': 'Mozilla/5.0 (Linux; Android 8.1.0; SM-P580) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0 Safari/537.36' };
 
+// 학교 홈페이지는 처음 들어올 때 세션 쿠키를 주고 같은 주소로 되돌려 보내는(302) 경우가 많아요.
+// UrlFetchApp 은 쿠키를 기억하지 않아서 그대로는 302 에 멈추므로, 쿠키를 들고 직접 따라갑니다.
+function fetchSite_(url) {
+  var jar = {}, last = null;
+  for (var hop = 0; hop < 8; hop++) {
+    var cookie = Object.keys(jar).map(function (k) { return k + '=' + jar[k]; }).join('; ');
+    var h = { 'User-Agent': UA['User-Agent'], 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'ko-KR,ko;q=0.9' };
+    if (cookie) h.Cookie = cookie;
+    var res = UrlFetchApp.fetch(url, { headers: h, followRedirects: false, muteHttpExceptions: true });
+    var hd = res.getAllHeaders(), sc = hd['Set-Cookie'] || hd['set-cookie'];
+    [].concat(sc || []).forEach(function (c) { var m = String(c).match(/^\s*([^=;\s]+)=([^;]*)/); if (m) jar[m[1]] = m[2]; });
+    var code = res.getResponseCode();
+    last = { code: code, url: url };
+    if (code >= 300 && code < 400) {
+      var loc = hd['Location'] || hd['location'];
+      if (!loc) break;
+      url = absUrl_(url, String([].concat(loc)[0]));
+      last.loc = url;
+      continue;
+    }
+    last.html = res.getContentText('UTF-8');
+    return last;
+  }
+  var why = last && last.loc ? ' → ' + last.loc.slice(0, 90) : '';
+  throw new Error('홈페이지가 계속 다른 곳으로 보내요 (응답 ' + (last ? last.code : '?') + why + ')');
+}
+
 function boardsList_() {
   if (CONFIG.BOARDS && CONFIG.BOARDS.length) return CONFIG.BOARDS;
   var out = [];
@@ -587,8 +614,8 @@ function findBoardUrl_(schoolName, boardName) {
   var home = schoolCode_({ name: sch.name, region: sch.region }).home;
   if (!home) throw new Error('나이스에 홈페이지 주소가 없어요');
   if (!/^https?:/i.test(home)) home = 'https://' + home.replace(/^\/+/, '');
-  var res = UrlFetchApp.fetch(home, { headers: UA, followRedirects: true, muteHttpExceptions: true });
-  var html = res.getContentText('UTF-8');
+  var got = fetchSite_(home), html = got.html || '';
+  home = got.url;
   var re = /<a\b[^>]*href\s*=\s*["']([^"'#][^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi, m, found = null;
   while ((m = re.exec(html)) !== null) {
     var text = stripTags_(m[2]);
@@ -596,7 +623,7 @@ function findBoardUrl_(schoolName, boardName) {
       if (!/javascript:/i.test(m[1])) { found = absUrl_(home, m[1].replace(/&amp;/g, '&')); break; }
     }
   }
-  if (!found) throw new Error('홈페이지에서 "' + boardName + '" 메뉴를 못 찾았어요');
+  if (!found) throw new Error('홈페이지에서 "' + boardName + '" 메뉴를 못 찾았어요. 시트 \'학교 공지\' C열에 게시판 주소를 넣어주세요');
   props.setProperty(pk, found);
   return found;
 }
@@ -644,11 +671,10 @@ function apiNotices(key) {
     try {
       var url = b.url || findBoardUrl_(b.school, b.board);
       if (b.url && !/^https?:/i.test(url)) url = 'https://' + url.replace(/^\/+/, '');
-      var res = UrlFetchApp.fetch(url, { headers: UA, followRedirects: true, muteHttpExceptions: true });
-      var rc = res.getResponseCode();
+      var got = fetchSite_(url), rc = got.code;
       if (rc === 403 || rc === 401) throw new Error('학교 홈페이지가 구글 서버 접속을 막았어요 (응답 ' + rc + ')');
       if (rc !== 200) throw new Error('홈페이지 응답 ' + rc);
-      item.items = parseBoard_(res.getContentText('UTF-8')).slice(0, 8);
+      item.items = parseBoard_(got.html).slice(0, 8);
       if (!item.items.length) item.error = '목록을 읽지 못했어요 (홈페이지 구조가 달라요)';
     } catch (e) {
       item.error = e.message;
