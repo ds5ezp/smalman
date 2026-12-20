@@ -130,6 +130,8 @@
   .ntv-b { flex: 1; overflow-y: auto; font-size: 1.8rem; line-height: 1.55; white-space: pre-line; color: var(--text); }
   .ntv-f { margin-top: 1rem; font-size: 1.45rem; color: var(--sub); }
   .ntv-f div::before { content: '📎 '; }
+  .ntv-img { margin-top: 1rem; color: var(--sub); font-size: 1.4rem; }
+  .ntv-img img { display: block; max-width: 100%; border-radius: .8rem; background: #fff; }
   .ntv-f .ntv-link { color: var(--text); text-decoration: underline; padding: .3rem 0; }
   .ntv-f .pdf { background: #c0392b; color: #fff; font-size: 1.1rem; border-radius: .3rem; padding: 0 .3rem; }
   .ntv-x { align-self: flex-end; margin-top: 1rem; font-size: 1.5rem; color: var(--sub); border: 1px solid var(--line); border-radius: .8rem; padding: .4rem 1rem; }
@@ -748,7 +750,14 @@
     if (!link && !DEMO) { $('ntvB').textContent = '본문을 못 가져왔어요. (글 주소를 찾지 못했어요)'; return; }
     var p = DEMO ? Promise.resolve({ body: '예시 본문입니다.\n겨울방학 동안 도서관은 평일 오전 9시부터 오후 3시까지 운영합니다.', files: [{ name: '겨울방학 안내문.pdf', url: '', pdf: true }] }) : api('apiNoticeBody', link);
     p.then(function (r) {
-      $('ntvB').textContent = r.body || (r.pdfOnly ? '📄 PDF 첨부로 올라온 글이에요. 아래 파일을 누르면 열려요.' : '본문을 못 가져왔어요. (첨부 파일로만 올린 글일 수 있어요)');
+      var imgs = r.images || [];
+      $('ntvB').textContent = r.body || (imgs.length ? '' : r.pdfOnly ? '📄 PDF 첨부로 올라온 글이에요. 아래 파일을 누르면 열려요.' : '본문을 못 가져왔어요. (첨부 파일로만 올린 글일 수 있어요)');
+      imgs.forEach(function (u) {  // 글 속 그림은 본문 아래에 크게
+        var box = document.createElement('div'); box.className = 'ntv-img'; box.textContent = '🖼 그림 불러오는 중…';
+        $('ntvB').appendChild(box);
+        api('apiNoticeImage', u, link).then(function (src) { box.textContent = ''; var im = document.createElement('img'); im.src = src; box.appendChild(im); })
+          .catch(function () { box.textContent = '🖼 그림 첨부가 있어요 (화면에 못 띄웠어요)'; });
+      });
       $('ntvF').innerHTML = (r.files || []).map(function (f) {
         if (typeof f === 'string') f = { name: f };
         return '<div class="' + (f.url ? 'ntv-link' : '') + '" data-url="' + esc(f.url || '') + '">' + (f.pdf ? '<b class="pdf">PDF</b> ' : '') + esc(f.name) + (f.url ? ' ↗' : '') + '</div>';

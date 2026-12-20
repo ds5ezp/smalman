@@ -822,6 +822,22 @@ function guessBody_(html) {
   return pick.html;
 }
 
+// 학교 소식 글 속 그림을 받아서 화면에 띄울 수 있게 돌려줘요 (설정한 학교 홈페이지 그림만)
+function apiNoticeImage(key, url, from) {
+  check_(key);
+  var host = (String(url).match(/^https?:\/\/([^\/?#]+)/i) || [])[1];
+  var ok = host && boardsList_().concat(CONFIG.SCHOOL_GALLERY_URL ? [{ url: CONFIG.SCHOOL_GALLERY_URL }] : []).some(function (b) {
+    var u = b.url || PropertiesService.getScriptProperties().getProperty('BOARD_' + b.school + '_' + b.board) || '';
+    return (u.match(/^https?:\/\/([^\/?#]+)/i) || [])[1] === host;
+  });
+  if (!ok) throw new Error('설정한 학교 홈페이지 그림만 열 수 있어요');
+  var rs = UrlFetchApp.fetch(url, { headers: { 'User-Agent': UA['User-Agent'], 'Referer': from || url }, followRedirects: true, muteHttpExceptions: true });
+  var b = rs.getBlob(), ct = b.getContentType() || '';
+  if (rs.getResponseCode() !== 200 || !/^image\//.test(ct)) throw new Error('그림을 못 가져왔어요 (' + rs.getResponseCode() + ')');
+  if (b.getBytes().length > 4 * 1024 * 1024) throw new Error('그림이 너무 커요');
+  return 'data:' + ct + ';base64,' + Utilities.base64Encode(b.getBytes());
+}
+
 // 학교 소식 글 하나의 본문과 첨부 파일 이름을 읽어요. 설정한 학교 홈페이지 주소만 엽니다.
 function apiNoticeBody(key, link) {
   check_(key);
@@ -832,7 +848,7 @@ function apiNoticeBody(key, link) {
     return (u.match(/^https?:\/\/([^\/?#]+)/i) || [])[1] === host;
   });
   if (!ok) throw new Error('설정한 학교 홈페이지의 글만 열 수 있어요');
-  var c = CacheService.getScriptCache(), ck = 'ntb2_' + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, link)).slice(0, 16);
+  var c = CacheService.getScriptCache(), ck = 'ntb3_' + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, link)).slice(0, 16);
   var hit = c.get(ck); if (hit) return JSON.parse(hit);
   var got = fetchSite_(link), html = got.html || '';
   if (got.code !== 200) throw new Error('학교 홈페이지 응답 ' + got.code);
@@ -856,12 +872,20 @@ function apiNoticeBody(key, link) {
     while (depth && (t2 = tr.exec(html)) !== null) depth += t2[1] ? -1 : 1;
     body = html.slice(start, t2 ? t2.index : html.length);
   }
-  if (!stripTags_(body)) body = guessBody_(html);  // 이름표로 못 찾으면 글자가 가장 많은 칸을 본문으로
+  if (!stripTags_(body) && !/<img\b/i.test(body)) body = guessBody_(html);  // 이름표로 못 찾으면 글자가 가장 많은 칸을 본문으로
+  // 본문 속 그림 (가정통신문을 그림으로 올리는 학교도 있어요)
+  var imgs = [], im, ire = /<img\b[^>]*?src\s*=\s*["']([^"']+)["']/gi;
+  while ((im = ire.exec(body)) !== null && imgs.length < 6) {
+    var isrc = im[1].replace(/&amp;/g, '&');
+    if (/^data:|icon|btn|blank|bullet|\.gif(\?|$)/i.test(isrc)) continue;
+    var iabs = absUrl_(got.url, isrc); if (imgs.indexOf(iabs) < 0) imgs.push(iabs);
+  }
   body = String(body).replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|tr|h\d)>/gi, '\n');
   body = stripTags_(body.replace(/\n/g, ' @@NL@@ ')).replace(/(\s*@@NL@@\s*)+/g, '\n').trim();
   // 제목·날짜 같은 머리말이 같이 잡히면 그대로 두고, 너무 길면 자르기
-  var out = { body: body.slice(0, 3000), files: files.slice(0, 10) };
-  if (!out.body && !out.files.length) throw new Error('글 화면에서 본문을 찾지 못했어요');
+  files.forEach(function (f) { if (f.url && /\.(jpe?g|png|webp|bmp)\b/i.test(f.name) && imgs.length < 6 && imgs.indexOf(f.url) < 0) imgs.push(f.url); });  // 그림 첨부도
+  var out = { body: body.slice(0, 3000), files: files.slice(0, 10), images: imgs };
+  if (!out.body && !out.files.length && !out.images.length) throw new Error('글 화면에서 본문을 찾지 못했어요');
   if (!out.body && out.files.some(function (f) { return f.pdf; })) out.pdfOnly = true;
   c.put(ck, JSON.stringify(out), 3600);
   return out;
