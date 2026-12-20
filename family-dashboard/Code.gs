@@ -117,7 +117,8 @@ var GENERAL_KEYS = [
   ['일정 보여줄 날 수', 14, '오늘부터 며칠 뒤까지 일정을 보여줄지'],
   ['급식 다음 날로 넘기는 시각', '13:30', '이 시각이 지나면 다음 급식일 메뉴를 보여줘요'],
   ['시간표 다음 날로 넘기는 시각', '15:00', '이 시각이 지나면 다음 등교일 시간표를 보여줘요'],
-  ['학사일정 보이기', true, '학교 학사일정(방학, 시험, 행사)을 일정 칸에 같이 보여줘요']
+  ['학사일정 보이기', true, '학교 학사일정(방학, 시험, 행사)을 일정 칸에 같이 보여줘요'],
+  ['구글 포토 공유 앨범 주소', '', '구글 포토 앨범 → 공유 → 링크 만들기로 나온 https://photos.app.goo.gl/... 주소. 앨범에 사진을 넣으면 1시간 안에 화면에 나와요']
 ];
 var DIM_ROWS = [
   ['평일', '08:30', '16:00', 10, '출근·등교한 낮 시간: 거의 어둡게'],
@@ -153,6 +154,10 @@ function setupSheet() {
     g.getRange(2, 1, GENERAL_KEYS.length, 3).setValues(GENERAL_KEYS);
     g.getRange(2, 2).insertCheckboxes();
     g.setColumnWidth(1, 190); g.setColumnWidth(3, 460); g.setFrozenRows(1);
+  } else {
+    // 예전에 만든 시트에는 새로 생긴 항목만 아래에 더해요.
+    var have = g.getRange(2, 1, g.getLastRow() - 1, 1).getValues().map(function (r) { return String(r[0]).trim(); });
+    GENERAL_KEYS.forEach(function (k) { if (have.indexOf(k[0]) < 0) g.appendRow(k); });
   }
   var dm = ss.getSheetByName('화면 밝기') || ss.insertSheet('화면 밝기');
   if (dm.getLastRow() < 2) {
@@ -261,6 +266,7 @@ function applySheet_() {
   CONFIG.LONGITUDE = num('경도', CONFIG.LONGITUDE);
   CONFIG.CALENDAR_DAYS = num('일정 보여줄 날 수', CONFIG.CALENDAR_DAYS);
   if (G['지역 이름']) CONFIG.PLACE_NAME = String(G['지역 이름']);
+  if (String(G['구글 포토 공유 앨범 주소'] || '').trim()) CONFIG.PHOTO_SHARED_ALBUM_URL = String(G['구글 포토 공유 앨범 주소']).trim();
   if (sheetApplied_.schools && sheetApplied_.schools.length) CONFIG.SCHOOLS = sheetApplied_.schools;
   if (sheetApplied_.students && sheetApplied_.students.length) CONFIG.STUDENTS = sheetApplied_.students;
   if (sheetApplied_.boards && sheetApplied_.boards.length) CONFIG.BOARDS = sheetApplied_.boards;
@@ -370,15 +376,16 @@ function apiPhotoList(key) {
       var f = it.next();
       if (/^image\//.test(f.getMimeType())) list.push({ id: f.getId() });
     }
-  } else if (CONFIG.PHOTO_SHARED_ALBUM_URL) {
-    var html = UrlFetchApp.fetch(CONFIG.PHOTO_SHARED_ALBUM_URL, { followRedirects: true }).getContentText();
+  }
+  if (!list.length && CONFIG.PHOTO_SHARED_ALBUM_URL) {
+    var html = UrlFetchApp.fetch(CONFIG.PHOTO_SHARED_ALBUM_URL, { headers: UA, followRedirects: true, muteHttpExceptions: true }).getContentText();
     var re = /\["(https:\/\/lh3\.googleusercontent\.com\/pw\/[a-zA-Z0-9\-_]+)"/g;
     var seen = {}, m;
     while ((m = re.exec(html)) !== null) {
       if (!seen[m[1]]) { seen[m[1]] = 1; list.push({ url: m[1] + '=w1600-h1000' }); }
     }
   }
-  cache.put('photos', JSON.stringify(list), 3600);
+  cache.put('photos', JSON.stringify(list), list.length ? 3600 : 300);
   return list;
 }
 
