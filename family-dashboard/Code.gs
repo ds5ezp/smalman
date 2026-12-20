@@ -729,10 +729,10 @@ function parseBoard_(html) {
     var dm = stripTags_(row).match(/(20\d{2})[.\-\/](\d{1,2})[.\-\/](\d{1,2})/);
     if (!dm) return;
     var links = row.match(/<a\b[\s\S]*?<\/a>/gi) || [];
-    var title = '';
+    var title = '', link = '';
     links.forEach(function (a) {
       var t = stripTags_(a).replace(/\s*(새\s*글|new|N)\s*$/i, '').trim();
-      if (t.length > title.length) title = t;
+      if (t.length > title.length) { title = t; link = a.match(/^<a\b[^>]*>/i)[0]; }
     });
     if (!title) {
       var cell = (row.match(/<td[^>]*(?:subject|title|ta_l|left)[^>]*>([\s\S]*?)<\/td>/i) || [])[1];
@@ -741,7 +741,12 @@ function parseBoard_(html) {
     if (!title || title.length < 3 || seen[title]) return;
     seen[title] = 1;
     var date = dm[1] + '-' + ('0' + dm[2]).slice(-2) + '-' + ('0' + dm[3]).slice(-2);
-    out.push({ title: title.slice(0, 80), date: date, pinned: /notice|공지|ico_notice/i.test(row.slice(0, 400)) && !/^\s*<tr[^>]*>\s*<td[^>]*>\s*\d+\s*<\/td>/i.test(row) });
+    // 글 주소: href 가 진짜 주소면 그대로, 자바스크립트면 그 안의 글 번호(nttSn)를 꺼내 둡니다.
+    var href = (link.match(/href\s*=\s*["']([^"']*)["']/i) || [])[1] || '';
+    href = href.replace(/&amp;/g, '&');
+    var nums = ((link.match(/\(([^)]*)\)/) || [])[1] || '').match(/\d{4,}/g) || [];  // fnView('게시판번호','글번호') → 마지막 숫자
+    var sn = (link.match(/nttSn=(\d+)/i) || link.match(/data-(?:id|sn|ntt-?sn)\s*=\s*["']?(\d{3,})/i) || [])[1] || nums[nums.length - 1] || '';
+    out.push({ title: title.slice(0, 80), date: date, href: /^(javascript:|#|$)/i.test(href) ? '' : href, sn: sn, pinned: /notice|공지|ico_notice/i.test(row.slice(0, 400)) && !/^\s*<tr[^>]*>\s*<td[^>]*>\s*\d+\s*<\/td>/i.test(row) });
   });
   out.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
   return out;
@@ -752,7 +757,7 @@ function apiNotices(key) {
   var boards = boardsList_();
   if (!boards.length) return [];
   var cache = CacheService.getScriptCache();
-  var ck = 'notice_' + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify(boards))).slice(0, 16);
+  var ck = 'notice2_' + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify(boards))).slice(0, 16);
   var hit = cache.get(ck);
   if (hit) return JSON.parse(hit);
   var labelOf = function (name) {
@@ -767,7 +772,11 @@ function apiNotices(key) {
       var got = fetchSite_(url), rc = got.code;
       if (rc === 403 || rc === 401) throw new Error('학교 홈페이지가 구글 서버 접속을 막았어요 (응답 ' + rc + ')');
       if (rc !== 200) throw new Error('홈페이지 응답 ' + rc);
-      item.items = parseBoard_(got.html).slice(0, 8);
+      item.items = parseBoard_(got.html).slice(0, 8).map(function (x) {
+        var link = x.href ? absUrl_(got.url, x.href)
+          : x.sn && /selectNttList\.do/i.test(got.url) ? got.url.replace(/selectNttList\.do/i, 'selectNttInfo.do').replace(/([?&])nttSn=\d+&?/i, '$1') + '&nttSn=' + x.sn : '';
+        return { title: x.title, date: x.date, pinned: x.pinned, link: link };
+      });
       if (!item.items.length) item.error = '목록을 읽지 못했어요 (홈페이지 구조가 달라요)';
     } catch (e) {
       item.error = e.message;
@@ -777,6 +786,41 @@ function apiNotices(key) {
   // 하나라도 실패하면 10분만 기억해서, 시트에 주소를 고치면 금방 다시 시도해요.
   var anyErr = out.some(function (b) { return b.error; });
   cache.put(ck, JSON.stringify(out), anyErr ? 600 : 3600);
+  return out;
+}
+
+// 학교 소식 글 하나의 본문과 첨부 파일 이름을 읽어요. 설정한 학교 홈페이지 주소만 엽니다.
+function apiNoticeBody(key, link) {
+  check_(key);
+  var host = (String(link).match(/^https?:\/\/([^\/?#]+)/i) || [])[1];
+  if (!host) throw new Error('글 주소가 없어요');
+  var ok = boardsList_().some(function (b) {
+    var u = b.url || PropertiesService.getScriptProperties().getProperty('BOARD_' + b.school + '_' + b.board) || '';
+    return (u.match(/^https?:\/\/([^\/?#]+)/i) || [])[1] === host;
+  });
+  if (!ok) throw new Error('설정한 학교 홈페이지의 글만 열 수 있어요');
+  var c = CacheService.getScriptCache(), ck = 'ntb_' + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, link)).slice(0, 16);
+  var hit = c.get(ck); if (hit) return JSON.parse(hit);
+  var got = fetchSite_(link), html = got.html || '';
+  var files = [], seen = {}, m, fre = /<a\b[^>]*(?:download|atchFile|fileDown|FileDown|fileSn)[^>]*>([\s\S]*?)<\/a>/gi;
+  while ((m = fre.exec(html)) !== null) {
+    var fn = stripTags_(m[1]).replace(/^(첨부\s*파일|다운로드|내려받기|미리보기|바로보기)\s*/, '').trim();
+    if (fn && fn.length > 2 && !seen[fn] && /\.[a-z0-9]{2,5}\b/i.test(fn)) { seen[fn] = 1; files.push(fn.slice(0, 80)); }
+  }
+  var body = '';
+  var cre = /<(div|td|section)\b[^>]*(?:class|id)\s*=\s*["'][^"']*(?:bbsV_cont|view_con|viewCon|bbs_con|nttCn|ntt_cn|board_view_con|view_content|viewContent|bbs-view-content|txt_area|substance|contents?_?view)[^"']*["'][^>]*>([\s\S]*?)<\/\1>/i;
+  var cm = cre.exec(html);
+  if (cm) {
+    // 안쪽에 같은 태그가 겹쳐 있어도 끝까지 잘라내요.
+    var tag = cm[1].toLowerCase(), start = cm.index + cm[0].indexOf('>') + 1, depth = 1, tr = new RegExp('<(\\/?)' + tag + '\\b[^>]*>', 'gi'), t2;
+    tr.lastIndex = start;
+    while (depth && (t2 = tr.exec(html)) !== null) depth += t2[1] ? -1 : 1;
+    body = html.slice(start, t2 ? t2.index : html.length);
+  }
+  body = String(body).replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|tr|h\d)>/gi, '\n');
+  body = stripTags_(body.replace(/\n/g, ' @@NL@@ ')).replace(/(\s*@@NL@@\s*)+/g, '\n').trim();
+  var out = { body: body.slice(0, 3000), files: files.slice(0, 10) };
+  c.put(ck, JSON.stringify(out), 3600);
   return out;
 }
 

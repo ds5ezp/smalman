@@ -111,6 +111,14 @@
   .fsbtn { position: fixed; left: .5rem; bottom: .5rem; z-index: 36; font-size: 1.3rem; color: var(--sub); background: rgba(30,33,39,.85);
     border: 1px solid var(--line); border-radius: .8rem; padding: .35rem .7rem; opacity: .55; display: none; }
   .fsbtn.on { display: block; }
+  .ntv { position: fixed; inset: 0; z-index: 38; background: rgba(0,0,0,.7); display: none; align-items: center; justify-content: center; }
+  .ntv.on { display: flex; }
+  .ntv-box { width: 92vw; max-height: 90vh; background: var(--card); border-radius: 1.6rem; padding: 2rem 2.4rem; display: flex; flex-direction: column; }
+  .ntv-t { font-size: 2.2rem; font-weight: 700; color: var(--accent); margin-bottom: 1rem; }
+  .ntv-b { flex: 1; overflow-y: auto; font-size: 1.8rem; line-height: 1.55; white-space: pre-line; color: var(--text); }
+  .ntv-f { margin-top: 1rem; font-size: 1.45rem; color: var(--sub); }
+  .ntv-f div::before { content: '📎 '; }
+  .ntv-x { align-self: flex-end; margin-top: 1rem; font-size: 1.5rem; color: var(--sub); border: 1px solid var(--line); border-radius: .8rem; padding: .4rem 1rem; }
   .unlock.newver { background: #8fd18a; top: 1.6rem; bottom: auto; z-index: 45; }
   .zbar { position: fixed; left: 0; bottom: 0; height: .35rem; width: 0; background: var(--accent); z-index: 26; opacity: 0; }
   .zbar.on { opacity: .8; }
@@ -323,6 +331,7 @@
 <div class="zclose" id="zclose">×</div>
 <div class="zbar" id="zbar"></div>
 <div class="zclock" id="zclock"></div>
+<div class="ntv" id="ntv"><div class="ntv-box"><div class="ntv-t" id="ntvT"></div><div class="ntv-b" id="ntvB"></div><div class="ntv-f" id="ntvF"></div><div class="ntv-x">닫기 ✕</div></div></div>
 <div class="ann" id="ann"><div class="ann-who" id="annWho"></div><div class="ann-text" id="annText"></div><div class="ann-hint">화면을 누르면 닫혀요</div></div>
 <div class="unlock" id="unlock">🔊 한 번 눌러서 소리 켜기</div>
 <div class="fsbtn" id="fsbtn">⛶ 전체 화면</div>
@@ -646,6 +655,20 @@
     d.addEventListener('fullscreenchange', label); d.addEventListener('webkitfullscreenchange', label);
   })();
 
+  // ---------- 학교 소식 본문 보기 ----------
+  function openNotice(row) {
+    var link = row.getAttribute('data-link');
+    $('ntvT').textContent = row.getAttribute('data-title') || '';
+    $('ntvB').textContent = '본문을 불러오는 중…'; $('ntvF').innerHTML = '';
+    $('ntv').className = 'ntv on';
+    if (!link && !DEMO) { $('ntvB').textContent = '본문을 못 가져왔어요. (글 주소를 찾지 못했어요)'; return; }
+    var p = DEMO ? Promise.resolve({ body: '예시 본문입니다.\n겨울방학 동안 도서관은 평일 오전 9시부터 오후 3시까지 운영합니다.', files: ['겨울방학 안내문.hwp'] }) : api('apiNoticeBody', link);
+    p.then(function (r) {
+      $('ntvB').textContent = r.body || '본문을 못 가져왔어요. (첨부 파일로만 올린 글일 수 있어요)';
+      $('ntvF').innerHTML = (r.files || []).map(function (f) { return '<div>' + esc(f) + '</div>'; }).join('');
+    }).catch(function (e) { $('ntvB').textContent = '본문을 못 가져왔어요. ' + msg(e); });
+  }
+
   // ---------- 오늘의 영어 단어 ----------
   var words = [], wordAudio = {}, wordIdx = 0;
   function renderWords(list) {
@@ -723,7 +746,7 @@
     var items = [], errs = [];
     (list || []).forEach(function (b) {
       if (b.error) errs.push(b.school + ' ' + b.board + ': ' + b.error);
-      (b.items || []).forEach(function (x) { items.push({ school: b.school, board: b.board, title: x.title, date: x.date }); });
+      (b.items || []).forEach(function (x) { items.push({ school: b.school, board: b.board, title: x.title, date: x.date, link: x.link || '' }); });
     });
     items.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
     var per = CFG.noticeCount || 2, cnt = {}, groups = [], gi = {};  // 학교마다 최근 몇 개만 (시트 '학교 소식 개수')
@@ -735,7 +758,7 @@
     var html = groups.map(function (g) {
       return '<div class="ntg"><div class="ntg-h">' + esc(g.school) + ' 소식</div>' + g.list.map(function (x) {
         var d = new Date(x.date + 'T00:00:00'), fresh = (now - d) < 3 * 86400000;
-        return '<div class="nt"><span class="sc">' + esc(x.school) + '</span><span class="tx">' + (fresh ? '<span class="new">새</span>' : '') + esc(x.title) + '</span>' +
+        return '<div class="nt" data-link="' + esc(x.link) + '" data-title="' + esc(x.title) + '"><span class="sc">' + esc(x.school) + '</span><span class="tx">' + (fresh ? '<span class="new">새</span>' : '') + esc(x.title) + '</span>' +
           '<span class="dt">' + (d.getMonth() + 1) + '.' + d.getDate() + '</span></div>';
       }).join('') + '</div>';
     }).join('');
@@ -945,6 +968,9 @@
     var t = ev.target;
     cyclePause();
     if (t.closest('#zclose') || t.closest('#scrim')) { zoomClose(); return; }
+    if (t.closest('#ntv')) { $('ntv').className = 'ntv'; zoomIdle(); return; }
+    var ntRow = t.closest('.nt');
+    if (ntRow && zoomed && zoomed.id === 'mealsCard') { openNotice(ntRow); zoomIdle(); return; }  // 크게 본 학교 소식에서 글을 누르면 본문
     if (t.closest('.dev, .memo, form, input, button, .say')) { zoomIdle(); return; }  // 기기·메모 조작은 그대로
     var card = t.closest('#' + ZOOMABLE.join(', #'));
     if (!card) return;
@@ -988,6 +1014,7 @@
     if (Date.now() < cyc.pausedUntil || isNightNow || document.hidden) {
       cyc.timer = setTimeout(cycleNext, Math.max(2000, Math.min(10000, cyc.pausedUntil - Date.now()))); return;
     }
+    if ($('ntv').className.indexOf('on') >= 0) { $('ntv').className = 'ntv'; }  // 본문 창은 다음 화면으로 넘어갈 때 닫아요
     var cur = list[cyc.i];
     if (cur && (cur.id === 'mealsCard' || cur.id === 'notices') && hasNextStep()) {
       showStep(subIdx + 1);  // 한 화면에 한 학교씩
