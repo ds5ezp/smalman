@@ -120,6 +120,8 @@ var GENERAL_KEYS = [
   ['학사일정 보이기', true, '학교 학사일정(방학, 시험, 행사)을 일정 칸에 같이 보여줘요'],
   ['학교 소식 개수', 2, '학교마다 최근 소식 몇 개를 보여줄지 (공지사항·가정통신문 합쳐서)'],
   ['사진 개수 (최근 것부터)', 10, '사진 칸에 최근 사진 몇 장만 보여줄지. 0 이면 전부'],
+  ['학교 사진첩 주소', '', '학교 홈페이지 사진첩(갤러리) 목록 화면의 주소. 최근 학교 사진을 사진 칸에 같이 보여줘요'],
+  ['학교 사진 개수', 6, '학교 사진첩에서 최근 몇 장을 가져올지'],
   ['구글 포토 공유 앨범 주소', '', '구글 포토 앨범 → 공유 → 링크 만들기로 나온 https://photos.app.goo.gl/... 주소. 앨범에 사진을 넣으면 1시간 안에 화면에 나와요']
 ];
 var DIM_ROWS = [
@@ -269,6 +271,8 @@ function applySheet_() {
   CONFIG.LONGITUDE = num('경도', CONFIG.LONGITUDE);
   CONFIG.CALENDAR_DAYS = num('일정 보여줄 날 수', CONFIG.CALENDAR_DAYS);
   if (G['지역 이름']) CONFIG.PLACE_NAME = String(G['지역 이름']);
+  CONFIG.SCHOOL_GALLERY_URL = String(G['학교 사진첩 주소'] || CONFIG.SCHOOL_GALLERY_URL || '').trim();
+  CONFIG.SCHOOL_PHOTOS = num('학교 사진 개수', CONFIG.SCHOOL_PHOTOS == null ? 6 : CONFIG.SCHOOL_PHOTOS);
   if (String(G['구글 포토 공유 앨범 주소'] || '').trim()) CONFIG.PHOTO_SHARED_ALBUM_URL = String(G['구글 포토 공유 앨범 주소']).trim();
   if (sheetApplied_.schools && sheetApplied_.schools.length) CONFIG.SCHOOLS = sheetApplied_.schools;
   if (sheetApplied_.students && sheetApplied_.students.length) CONFIG.STUDENTS = sheetApplied_.students;
@@ -391,7 +395,7 @@ function apiPhotoList(key) {
   var cache = CacheService.getScriptCache();
   // 설정(폴더·앨범 주소)이 바뀌면 바로 새로 읽도록 캐시 이름에 설정을 넣어요.
   var pk = 'photos_' + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5,
-    (CONFIG.PHOTO_DRIVE_FOLDER_ID || '') + '|' + (CONFIG.PHOTO_SHARED_ALBUM_URL || '') + '|' + CONFIG.PHOTO_RECENT)).slice(0, 16);
+    (CONFIG.PHOTO_DRIVE_FOLDER_ID || '') + '|' + (CONFIG.PHOTO_SHARED_ALBUM_URL || '') + '|' + CONFIG.PHOTO_RECENT + '|' + (CONFIG.SCHOOL_GALLERY_URL || '') + '|' + CONFIG.SCHOOL_PHOTOS)).slice(0, 16);
   var recent = Math.max(0, Math.floor(Number(CONFIG.PHOTO_RECENT) || 0));
   var hit = cache.get(pk);
   if (hit) return JSON.parse(hit);
@@ -405,7 +409,8 @@ function apiPhotoList(key) {
     }
     list.sort(function (a, b) { return b.t - a.t; });  // 최근에 넣은 사진부터
   }
-  if (!list.length && CONFIG.PHOTO_SHARED_ALBUM_URL) {
+  var albumErr = null;
+  if (!list.length && CONFIG.PHOTO_SHARED_ALBUM_URL) try {
     // 짧은 링크(photos.app.goo.gl/...)와 긴 링크(photos.google.com/share/...?key=...) 둘 다 됩니다.
     var aurl = String(CONFIG.PHOTO_SHARED_ALBUM_URL).trim();
     if (!/^https?:/i.test(aurl)) aurl = 'https://' + aurl;
@@ -429,17 +434,50 @@ function apiPhotoList(key) {
     }
     if (!list.length) throw new Error(/accounts\.google\.com|ServiceLogin/.test(html) ?
       '공유 앨범이 로그인을 요구해요. 앨범에서 공유 → 링크 만들기를 켜 주세요' : '공유 앨범 페이지에서 사진을 찾지 못했어요');
-  }
-  if (!list.length && !CONFIG.PHOTO_DRIVE_FOLDER_ID && !CONFIG.PHOTO_SHARED_ALBUM_URL) throw new Error('설정에 사진 폴더나 공유 앨범 주소가 없어요');
+  } catch (e) { albumErr = e; }
+  if (!list.length && !CONFIG.PHOTO_DRIVE_FOLDER_ID && !CONFIG.PHOTO_SHARED_ALBUM_URL && !CONFIG.SCHOOL_GALLERY_URL) throw new Error('설정에 사진 폴더나 공유 앨범 주소가 없어요');
   if (recent) list = list.slice(0, recent);
   list = list.map(function (p) { return p.id ? { id: p.id } : { url: p.url }; });
+  // 학교 사진첩 (예: 둔덕중) 최근 사진도 같이
+  var galErr = null;
+  if (CONFIG.SCHOOL_GALLERY_URL) {
+    try { schoolGallery_(CONFIG.SCHOOL_GALLERY_URL, Math.max(1, CONFIG.SCHOOL_PHOTOS || 6)).forEach(function (u) { list.push({ sid: u }); }); }
+    catch (e) { galErr = e; Logger.log('학교 사진첩: ' + e.message); }
+  }
+  if (!list.length && (albumErr || galErr)) throw (albumErr || galErr);
   cache.put(pk, JSON.stringify(list), list.length ? 3600 : 300);
   return list;
 }
 
 // 드라이브 사진 한 장을 화면 크기로 줄여서 data URL 로 돌려줍니다 (공유 설정 없이도 보임).
-function apiPhoto(key, id) {
+// 학교 사진첩 목록 화면에서 사진(썸네일) 주소를 골라냅니다. 아이콘·버튼 그림은 뺍니다.
+function schoolGallery_(url, n) {
+  if (!/^https?:/i.test(url)) url = 'https://' + url.replace(/^\/+/, '');
+  var got = fetchSite_(url);
+  if (got.code !== 200) throw new Error('학교 사진첩 응답 ' + got.code);
+  var html = got.html || '', out = [], seen = {}, m;
+  var re = /<img\b[^>]*?(?:data-src|src)\s*=\s*["']([^"']+)["'][^>]*>/gi;
+  while ((m = re.exec(html)) !== null && out.length < n) {
+    var src = m[1].replace(/&amp;/g, '&');
+    if (/^data:/i.test(src)) continue;
+    if (/(icon|btn|button|logo|blank|bullet|arrow|ico_|bg_|spacer|loading|noimg|no_img|\/images?\/|\.gif(\?|$)|\.svg)/i.test(src)) continue;
+    if (!/(\.jpe?g|\.png|\.webp|thumb|upload|atch|file|image|img|download)/i.test(src)) continue;
+    var abs = absUrl_(got.url, src);
+    if (!seen[abs]) { seen[abs] = 1; out.push(abs); }
+  }
+  if (!out.length) throw new Error('학교 사진첩에서 사진을 찾지 못했어요 (목록 화면 주소인지 확인해 주세요)');
+  return out;
+}
+
+function apiPhoto(key, id, sid) {
   check_(key);
+  if (sid) {
+    if (!apiPhotoList(key).some(function (p) { return p.sid === sid; })) throw new Error('목록에 없는 사진입니다.');
+    var rs = UrlFetchApp.fetch(sid, { headers: UA, followRedirects: true, muteHttpExceptions: true });
+    var b = rs.getBlob(), ct = b.getContentType() || '';
+    if (rs.getResponseCode() !== 200 || !/^image\//.test(ct)) throw new Error('학교 사진을 못 가져왔어요 (' + rs.getResponseCode() + ')');
+    return 'data:' + ct + ';base64,' + Utilities.base64Encode(b.getBytes());
+  }
   var allowed = apiPhotoList(key).some(function (p) { return p.id === id; });
   if (!allowed) throw new Error('목록에 없는 사진입니다.');
   var auth = { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true };
