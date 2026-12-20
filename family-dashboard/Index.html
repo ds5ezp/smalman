@@ -661,6 +661,8 @@
       (b.items || []).forEach(function (x) { items.push({ school: b.school, board: b.board, title: x.title, date: x.date }); });
     });
     items.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+    var per = CFG.noticeCount || 2, cnt = {};  // 학교마다 최근 몇 개만 (시트 '학교 소식 개수')
+    items = items.filter(function (x) { cnt[x.school] = (cnt[x.school] || 0) + 1; return cnt[x.school] <= per; });
     var now = new Date();
     var html = items.slice(0, 12).map(function (x) {
       var d = new Date(x.date + 'T00:00:00'), fresh = (now - d) < 3 * 86400000;
@@ -1017,7 +1019,7 @@
       setInterval(nextPhoto, (CFG.photoSeconds || 20) * 1000);
       setInterval(loadPhotoList, 60 * 60 * 1000);
       // 시트에서 바꾼 설정을 2분마다 다시 읽습니다.
-      setInterval(function () { api('apiConfig').then(function (c) { CFG = c; applyFont(); checkVersion(c); }).catch(function () {}); }, 2 * 60 * 1000);
+      setInterval(function () { api('apiConfig').then(function (c) { var n = CFG.noticeCount; CFG = c; applyFont(); checkVersion(c); if (c.noticeCount !== n) loadNotices(); }).catch(function () {}); }, 2 * 60 * 1000);
       cyc.timer = setTimeout(cycleNext, ((CFG.screens && CFG.screens[0] && CFG.screens[0].id === 'overview' ? CFG.screens[0].sec : 0) || 15) * 1000);
       cyc.i = CFG.screens && CFG.screens[0] && CFG.screens[0].id === 'overview' ? 0 : -1;
     });

@@ -118,6 +118,7 @@ var GENERAL_KEYS = [
   ['급식 다음 날로 넘기는 시각', '13:30', '이 시각이 지나면 다음 급식일 메뉴를 보여줘요'],
   ['시간표 다음 날로 넘기는 시각', '15:00', '이 시각이 지나면 다음 등교일 시간표를 보여줘요'],
   ['학사일정 보이기', true, '학교 학사일정(방학, 시험, 행사)을 일정 칸에 같이 보여줘요'],
+  ['학교 소식 개수', 2, '학교마다 최근 소식 몇 개를 보여줄지 (공지사항·가정통신문 합쳐서)'],
   ['사진 개수 (최근 것부터)', 10, '사진 칸에 최근 사진 몇 장만 보여줄지. 0 이면 전부'],
   ['구글 포토 공유 앨범 주소', '', '구글 포토 앨범 → 공유 → 링크 만들기로 나온 https://photos.app.goo.gl/... 주소. 앨범에 사진을 넣으면 1시간 안에 화면에 나와요']
 ];
@@ -294,6 +295,7 @@ function apiConfig(key) {
   var screens = sh.screens.length ? sh.screens : SCREEN_ROWS.filter(function (r) { return r[2]; }).map(function (r) { return { id: SCREEN_IDS[r[0]], sec: r[1] }; });
   return {
     ver: pageVersion_(),
+    noticeCount: Math.max(1, Math.min(10, Number(G['학교 소식 개수']) || 2)),
     appUrl: ScriptApp.getService().getUrl(),
     placeName: CONFIG.PLACE_NAME,
     photoSeconds: CONFIG.PHOTO_SECONDS,
