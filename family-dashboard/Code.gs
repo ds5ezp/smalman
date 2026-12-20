@@ -1083,15 +1083,47 @@ function apiTts(key, text, who, lang) {
   check_(key);
   text = String(text).slice(0, 300);
   var voice = CONFIG.TTS_VOICES[who] || CONFIG.TTS_VOICES['기본'] || 'Kore';
-  var errors = [];
-  if (CONFIG.GEMINI_API_KEY) {
-    try { return geminiTts_(text, voice, lang); } catch (e) { errors.push(e.message); }
+  // 한 번 만든 소리는 드라이브 '대시보드 음성' 폴더에 저장해 두고 다시 써요 (제미나이 무료 한도를 아끼려고).
+  var hash = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, [voice, lang || '', text, CONFIG.GEMINI_TTS_MODEL].join('|'))).replace(/=+$/, '');
+  var saved = ttsCacheGet_(hash);
+  if (saved) return saved;
+  var errors = [], cache = CacheService.getScriptCache();
+  // 429(한도 초과)가 나면 15분 동안은 제미나이를 쉬고 다른 음성으로 읽어요.
+  if (CONFIG.GEMINI_API_KEY && !cache.get('gemini_cool')) {
+    try { return ttsCachePut_(hash, geminiTts_(text, voice, lang)); }
+    catch (e) { errors.push(e.message); if (/ 429/.test(e.message)) cache.put('gemini_cool', '1', 900); }
   }
   if (CONFIG.GCP_TTS_KEY) {
-    try { return cloudTts_(text, voice, lang); } catch (e) { errors.push(e.message); }
+    try { return ttsCachePut_(hash, cloudTts_(text, voice, lang)); } catch (e) { errors.push(e.message); }
   }
   if (errors.length) Logger.log('TTS 실패, 탭 음성으로 대신 읽음: ' + errors.join(' / '));
   return null;
+}
+
+function ttsFolder_() {
+  var props = PropertiesService.getScriptProperties(), id = props.getProperty('TTS_FOLDER');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
+  var f = DriveApp.createFolder('대시보드 음성 (지워도 돼요)');
+  props.setProperty('TTS_FOLDER', f.getId());
+  return f;
+}
+function ttsCacheGet_(hash) {
+  var c = CacheService.getScriptCache(), hit = c.get('tts_' + hash);
+  if (hit) return hit;
+  try {
+    var it = ttsFolder_().getFilesByName(hash);
+    if (it.hasNext()) { var b = it.next().getBlob(); return 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()); }
+  } catch (e) {}
+  return null;
+}
+function ttsCachePut_(hash, dataUrl) {
+  if (!dataUrl) return dataUrl;
+  try {
+    var m = dataUrl.match(/^data:([^;]+);base64,(.*)$/);
+    if (m) ttsFolder_().createFile(Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], hash));
+    if (dataUrl.length < 95000) CacheService.getScriptCache().put('tts_' + hash, dataUrl, 21600);
+  } catch (e) { Logger.log('음성 저장 실패: ' + e.message); }
+  return dataUrl;
 }
 
 function geminiTts_(text, voice, lang) {

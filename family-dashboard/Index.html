@@ -787,7 +787,7 @@
     var items = $('words').querySelectorAll('.item'), dots = $('words').querySelectorAll('.dots i');
     for (var k = 0; k < items.length; k++) items[k].className = 'item' + (k === wordIdx ? ' cur' : '');
     for (k = 0; k < dots.length; k++) dots[k].className = k === wordIdx ? 'on' : '';
-    if (zoomed === $('wordCard') || CFG.wordAutoSpeak) prefetchWord(words[wordIdx]);
+    if (CFG.wordAutoSpeak) prefetchWord(words[wordIdx]);  // 자동 발음일 때만 미리 (한도 아끼기)
     var c = $('words').querySelector('.cnt'); if (c) c.textContent = words.length > 1 ? (wordIdx + 1) + ' / ' + words.length : '';
   }
   setInterval(function () { if (zoomed !== $('wordCard') && words.length > 1) showWord(wordIdx + 1); }, 12000);
@@ -850,7 +850,6 @@
   });
   // 🔊 을 누르면 그 단어를 다 읽은 뒤 다음 단어를 보여줘요(자동으로 읽지는 않아요). 마지막 단어 뒤에는 다음 화면으로.
   function playWords(i) {
-    prefetchWord(words[i + 1]);  // 다음 단어 소리도 미리
     sayWord(i).then(function (done) {
       if (!done) return;  // 중간에 다른 걸 눌렀으면 멈춤
       var big = zoomed === $('wordCard');
@@ -1064,7 +1063,6 @@
     card.parentNode.insertBefore(ph, card);
     card.classList.add('zoom');
     if (card.id === 'mealsCard') { subSteps = buildSteps(card); showStep(0); }
-    if (card.id === 'wordCard') prefetchWord(words[wordIdx]);
     var top = pad + bar;
     card.style.left = pad + 'px'; card.style.top = top + 'px';
     card.style.width = w + 'px'; card.style.height = h + 'px';
