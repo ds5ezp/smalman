@@ -166,13 +166,27 @@
   .panes { position: relative; flex: 1; min-height: 0; }
   .pane { position: absolute; inset: 0; display: flex; flex-direction: column; opacity: 0; transition: opacity .8s; pointer-events: none; }
   .pane.on { opacity: 1; }
-  .zoom:not(.zoom-nt) #paneNt, .zoom.zoom-nt #paneMeal, .zoom.zoom-nt #paneTt { display: none; }
-  .zoom.zoom-nt .panes { grid-template-columns: minmax(0, 1fr); }
-  .zoom.zoom-nt .nt .tx { font-size: 1.83rem; -webkit-line-clamp: 1; }
-  .zoom.zoom-nt .nt .sc { font-size: 1.59rem; width: 6rem; } .zoom.zoom-nt .nt .dt { font-size: 1.59rem; }
-  .zoom .panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 2.4rem; }
-  .zoom .pane { position: static; opacity: 1; }
-  .zoom .dots { display: none; }
+  /* 크게 볼 때: 한 화면에 한 학교(아이)씩 */
+  .meals.zoom .panes { display: flex; flex-direction: column; }
+  .meals.zoom .pane { position: static; opacity: 1; display: none; flex: 1; pointer-events: auto; }
+  .meals.zoom .pane.zon { display: flex; animation: wIn .45s ease; }
+  .meals.zoom .dots { display: none; }
+  .meals.zoom .meal-cols, .meals.zoom .tt-cols { grid-template-columns: minmax(0, 1fr); }
+  .meals.zoom .meal:not(.cur), .meals.zoom .tt:not(.cur), .meals.zoom .ntg:not(.cur) { display: none; }
+  .meals.zoom .meal h4, .meals.zoom .tt h4, .meals.zoom .ntg-h { font-size: 2.6rem; margin-bottom: .6rem; }
+  .meals.zoom .meal h4 small, .meals.zoom .tt h4 small { font-size: 1.6rem; }
+  .meals.zoom .meal ul { display: grid; grid-template-columns: 1fr 1fr; column-gap: 2rem; }
+  .meals.zoom .meal li { font-size: 2.3rem; padding: .45rem 0; border-bottom: 1px solid var(--line); }
+  .meals.zoom .tt ol { display: grid; grid-template-columns: 1fr 1fr; column-gap: 2rem; }
+  .meals.zoom .tt li { font-size: 2.2rem; padding: .35rem 0; }
+  .meals.zoom .tt li b { width: 2.4rem; font-size: 1.7rem; }
+  .meals.zoom .nt .sc { display: none; }
+  .meals.zoom .nt .tx { font-size: 2.1rem; -webkit-line-clamp: 2; }
+  .meals.zoom .nt .dt { font-size: 1.6rem; }
+  .ntg-h { display: none; font-weight: 700; color: var(--accent); }
+  .meals.zoom .ntg-h { display: block; }
+  .zstep { display: none; position: absolute; right: 2rem; top: 1.6rem; font-size: 1.4rem; color: var(--sub); }
+  .meals.zoom .zstep { display: block; }
   .dots { letter-spacing: .2rem; color: var(--dim); }
   .tt-cols { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; min-height: 0; }
   .tt h4 { font-size: 1.65rem; font-weight: 700; color: var(--accent); margin-bottom: .3rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -276,6 +290,7 @@
     <div class="empty">날씨를 불러오는 중…</div>
   </div>
   <div class="card meals" id="mealsCard">
+    <small class="zstep" id="zstep"></small>
     <div class="panes">
       <div class="pane on" id="paneMeal">
         <div class="label"><span id="mealTitle">점심 급식</span><small class="dots">● ○ ○</small></div>
@@ -580,6 +595,7 @@
       var when = m.date && !same ? '<small>' + mealDayLabel(m.date) + '</small>' : m.kcal ? '<small>' + esc(m.kcal) + '</small>' : '';
       return '<div class="meal"><h4>' + esc(m.label) + when + '</h4>' + body + '</div>';
     }).join('');
+    refreshSteps();
   }
   // ---------- 시간표 ----------
   function renderTt(list) {
@@ -595,6 +611,7 @@
         : '<ol>' + t.periods.map(function (x) { return '<li><b>' + x.p + '</b>' + esc(x.s) + '</li>'; }).join('') + '</ol>';
       return '<div class="tt">' + head + body + '</div>';
     }).join('');
+    refreshSteps();
   }
   function loadTt() { return api('apiTimetable').then(renderTt).catch(function (e) { status('시간표 오류: ' + msg(e)); }); }
   // ---------- 새로 배포하면 새로고침 ----------
@@ -704,17 +721,23 @@
       (b.items || []).forEach(function (x) { items.push({ school: b.school, board: b.board, title: x.title, date: x.date }); });
     });
     items.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
-    var per = CFG.noticeCount || 2, cnt = {};  // 학교마다 최근 몇 개만 (시트 '학교 소식 개수')
+    var per = CFG.noticeCount || 2, cnt = {}, groups = [], gi = {};  // 학교마다 최근 몇 개만 (시트 '학교 소식 개수')
     items = items.filter(function (x) { cnt[x.school] = (cnt[x.school] || 0) + 1; return cnt[x.school] <= per; });
+    (list || []).forEach(function (b) { if (gi[b.school] === undefined) { gi[b.school] = groups.length; groups.push({ school: b.school, list: [] }); } });  // 시트 순서대로 (기성초 → 둔덕중)
+    items.forEach(function (x) { if (gi[x.school] === undefined) { gi[x.school] = groups.length; groups.push({ school: x.school, list: [] }); } groups[gi[x.school]].list.push(x); });
     var now = new Date();
-    var html = items.slice(0, 12).map(function (x) {
-      var d = new Date(x.date + 'T00:00:00'), fresh = (now - d) < 3 * 86400000;
-      return '<div class="nt"><span class="sc">' + esc(x.school) + '</span><span class="tx">' + (fresh ? '<span class="new">새</span>' : '') + esc(x.title) + '</span>' +
-        '<span class="dt">' + (d.getMonth() + 1) + '.' + d.getDate() + '</span></div>';
+    groups = groups.filter(function (g) { return g.list.length; });
+    var html = groups.map(function (g) {
+      return '<div class="ntg"><div class="ntg-h">' + esc(g.school) + ' 소식</div>' + g.list.map(function (x) {
+        var d = new Date(x.date + 'T00:00:00'), fresh = (now - d) < 3 * 86400000;
+        return '<div class="nt"><span class="sc">' + esc(x.school) + '</span><span class="tx">' + (fresh ? '<span class="new">새</span>' : '') + esc(x.title) + '</span>' +
+          '<span class="dt">' + (d.getMonth() + 1) + '.' + d.getDate() + '</span></div>';
+      }).join('') + '</div>';
     }).join('');
     if (!items.length) html = '<div class="empty">아직 가져온 소식이 없어요.</div>';
     if (errs.length && !items.length) html += errs.map(function (e) { return '<div class="nt-err">' + esc(e) + '</div>'; }).join('');
     $('nt').innerHTML = html;
+    refreshSteps();
   }
   function loadNotices() { return api('apiNotices').then(renderNotices).catch(function (e) { status('학교 소식 오류: ' + msg(e)); }); }
 
@@ -724,6 +747,34 @@
     paneIdx = (paneIdx + 1) % PANES.length;
     PANES.forEach(function (id, i) { $(id).className = 'pane' + (i === paneIdx ? ' on' : ''); });
   }
+
+  // 급식·시간표·학교 소식을 크게 볼 때는 한 화면에 한 학교(아이)씩 넘겨요.
+  var subSteps = [], subIdx = 0;
+  function buildSteps(card) {
+    var st = [], add = function (pane, sel) {
+      var els = $(pane).querySelectorAll(sel);
+      if (!els.length) st.push({ pane: pane, el: null });
+      for (var i = 0; i < els.length; i++) st.push({ pane: pane, el: els[i] });
+    };
+    if (card.classList.contains('zoom-nt')) add('paneNt', '.ntg');
+    else { add('paneMeal', '.meal'); add('paneTt', '.tt'); }
+    return st;
+  }
+  function showStep(i) {
+    if (!subSteps.length) return;
+    subIdx = Math.max(0, Math.min(i, subSteps.length - 1));
+    var s = subSteps[subIdx], card = $('mealsCard');
+    PANES.forEach(function (id) { $(id).classList.toggle('zon', id === s.pane); });
+    var cur = card.querySelectorAll('.cur');
+    for (var k = 0; k < cur.length; k++) cur[k].classList.remove('cur');
+    if (s.el) { s.el.classList.remove('cur'); s.el.offsetWidth; s.el.classList.add('cur'); }
+    $('zstep').textContent = subSteps.length > 1 ? (subIdx + 1) + ' / ' + subSteps.length : '';
+  }
+  function refreshSteps() {
+    if (!zoomed || zoomed.id !== 'mealsCard') return;
+    subSteps = buildSteps(zoomed); showStep(subIdx);
+  }
+  function hasNextStep() { return zoomed && zoomed.id === 'mealsCard' && subIdx < subSteps.length - 1; }
 
   function loadMeals() { return api('apiMeals').then(renderMeals).catch(function (e) { status('급식 오류: ' + msg(e)); }); }
 
@@ -848,6 +899,7 @@
     ph.style.gridArea = getComputedStyle(card).gridArea;
     card.parentNode.insertBefore(ph, card);
     card.classList.add('zoom');
+    if (card.id === 'mealsCard') { subSteps = buildSteps(card); showStep(0); }
     var top = pad + bar;
     card.style.left = pad + 'px'; card.style.top = top + 'px';
     card.style.width = w + 'px'; card.style.height = h + 'px';
@@ -893,6 +945,7 @@
     if (!card) return;
     var nt = card.id === 'mealsCard' && PANES[paneIdx] === 'paneNt';
     if (zoomed === card && card.id === 'wordCard' && wordIdx < words.length - 1) { showWord(wordIdx + 1); return; }
+    if (zoomed === card && hasNextStep()) { showStep(subIdx + 1); return; }
     if (zoomed === card) zoomClose();
     else if (zoomed) { zoomClose(); setTimeout(function () { zoomOpen(card, false, nt); }, 650); }
     else { if (card.id === 'wordCard') showWord(0); zoomOpen(card, false, nt); }
@@ -931,6 +984,10 @@
       cyc.timer = setTimeout(cycleNext, Math.max(2000, Math.min(10000, cyc.pausedUntil - Date.now()))); return;
     }
     var cur = list[cyc.i];
+    if (cur && (cur.id === 'mealsCard' || cur.id === 'notices') && hasNextStep()) {
+      showStep(subIdx + 1);  // 한 화면에 한 학교씩
+      zbar(cur.sec || 10); cyc.timer = setTimeout(cycleNext, (cur.sec || 10) * 1000); return;
+    }
     if (cur && cur.id === 'wordCard' && zoomed === $('wordCard') && wordIdx < words.length - 1) {
       showWord(wordIdx + 1);  // 단어 하나에 한 화면씩
       if (CFG.wordAutoSpeak) setTimeout(function () { sayWord(wordIdx); }, 700);
