@@ -131,6 +131,9 @@
   .ntv-f { margin-top: 1rem; font-size: 1.45rem; color: var(--sub); }
   .ntv-f div::before { content: '📎 '; }
   .ntv-x { align-self: flex-end; margin-top: 1rem; font-size: 1.5rem; color: var(--sub); border: 1px solid var(--line); border-radius: .8rem; padding: .4rem 1rem; }
+  .briefbtn { position: fixed; left: .5rem; bottom: 3.4rem; z-index: 36; font-size: 1.3rem; color: var(--text); background: rgba(30,33,39,.85);
+    border: 1px solid var(--line); border-radius: .8rem; padding: .35rem .7rem; opacity: .7; }
+  .briefbtn.on { background: var(--accent); color: #2a1d08; opacity: 1; }
   .unlock.newver { background: #8fd18a; top: 1.6rem; bottom: auto; z-index: 45; }
   .zbar { position: fixed; left: 0; bottom: 0; height: .35rem; width: 0; background: var(--accent); z-index: 26; opacity: 0; }
   .zbar.on { opacity: .8; }
@@ -347,6 +350,7 @@
 <div class="ann" id="ann"><div class="ann-who" id="annWho"></div><div class="ann-text" id="annText"></div><div class="ann-hint">화면을 누르면 닫혀요</div></div>
 <div class="unlock" id="unlock">🔊 한 번 눌러서 소리 켜기</div>
 <div class="fsbtn" id="fsbtn">⛶ 전체 화면</div>
+<div class="briefbtn" id="briefbtn">🔊 오늘 안내</div>
 <div class="unlock newver" id="newver">✨ 새 버전이 나왔어요 · 눌러서 새로고침</div>
 <div class="night" id="night"></div>
 
@@ -491,6 +495,7 @@
   }
 
   function renderWeather(w) {
+    lastWx = w;
     var c = w.current, D = w.daily, H = w.hourly, now = wmo(c.weather_code, !c.is_day);
     var html = '<div class="label"><span>오늘 ' + esc(CFG.placeName || '') + ' 날씨</span><small>' + hhmm(new Date(w.updated)) + ' 기준</small></div>';
     html += '<div class="wx-now"><div class="wx-icon">' + now.icon + '</div><div class="wx-temp">' + Math.round(c.temperature_2m) + '°</div>' +
@@ -603,7 +608,9 @@
     var d = new Date(ds + 'T00:00:00'), today = new Date(), tom = new Date(today.getTime() + 86400000);
     return dayKey(d) === dayKey(today) ? '오늘' : dayKey(d) === dayKey(tom) ? '내일' : (d.getMonth() + 1) + '/' + d.getDate() + ' ' + WD[d.getDay()] + '요일';
   }
+  var lastMeals = [], lastTt = [], lastWx = null;
   function renderMeals(list) {
+    lastMeals = list || [];
     if (!list || !list.length) { $('meals').innerHTML = '<div class="empty">설정에 학교가 없어요.</div>'; return; }
     var dates = list.map(function (m) { return m.date; }).filter(Boolean).sort();
     var same = dates.length && dates.every(function (d) { return d === dates[0]; });
@@ -619,6 +626,7 @@
   }
   // ---------- 시간표 ----------
   function renderTt(list) {
+    lastTt = list || [];
     if (!list || !list.length) { $('tt').innerHTML = '<div class="empty">설정 시트 \'학생\' 탭에 아이를 넣어주세요.</div>'; return; }
     var dates = list.map(function (t) { return t.date; }).filter(Boolean).sort();
     var same = dates.length && dates.every(function (d) { return d === dates[0]; });
@@ -666,6 +674,66 @@
     });
     d.addEventListener('fullscreenchange', label); d.addEventListener('webkitfullscreenchange', label);
   })();
+
+  // ---------- 아침 안내 (날씨·급식·아이별 과목을 소리로) ----------
+  function dayWord(ds) { var l = mealDayLabel(ds); return l === '오늘' || l === '내일' ? l : l.replace(/^(\d+)\/(\d+)/, '$1월 $2일'); }
+  function iey(w) { var c = w.charCodeAt(w.length - 1) - 0xAC00; return w + (c >= 0 && c <= 11171 && c % 28 ? '이에요' : '예요'); }
+  function josa(name) { var c = name.charCodeAt(name.length - 1) - 0xAC00; return c >= 0 && c <= 11171 && c % 28 ? name + '이는' : name + '는'; }
+  function briefText() {
+    var d = new Date(), out = [];
+    out.push((d.getHours() < 11 ? '좋은 아침이에요' : '안녕하세요') + '. 오늘은 ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + WD[d.getDay()] + '요일이에요.');
+    if (lastWx && lastWx.current && lastWx.daily) {
+      var D = lastWx.daily, u = umbrella(lastWx);
+      out.push('지금 ' + (CFG.placeName || '') + ' 기온은 ' + Math.round(lastWx.current.temperature_2m) + '도, 오늘 최고 ' + Math.round(D.temperature_2m_max[0]) + '도, 최저 ' + Math.round(D.temperature_2m_min[0]) + '도예요.' +
+        (u && u.cls === 'rain' ? ' ' + u.text + '.' : ''));
+    }
+    lastMeals.forEach(function (m) {
+      if (m.error || !m.menu || !m.menu.length) return;
+      out.push(m.label + ' ' + (m.date ? dayWord(m.date) + ' ' : '') + '점심은 ' + iey(m.menu.slice(0, 6).join(', ')) + '.');
+    });
+    lastTt.forEach(function (t) {
+      if (t.error || !t.periods || !t.periods.length) return;
+      out.push(josa(t.name) + ' ' + (t.date ? dayWord(t.date) + ' ' : '') + t.periods.map(function (p) { return p.s; }).join(', ') + ', 이렇게 ' + t.periods.length + '교시예요.');
+    });
+    out.push('오늘도 즐거운 하루 보내요!');
+    return out;
+  }
+  var briefId = 0;
+  function runBrief() {
+    if (annBusy) return;
+    var my = ++briefId, b = $('briefbtn');
+    try { if (curAudio) curAudio.pause(); } catch (e) {}
+    try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
+    sayId++;  // 영어 단어 읽기도 멈춤
+    var parts = briefText();
+    parts.forEach(function (t) { prefetchTts(t, 'ko-KR'); });  // 문장별로 한꺼번에 미리 만들어요
+    b.className = 'briefbtn on'; b.textContent = '⏹ 안내 멈추기';
+    var i = 0, next = function () {
+      if (my !== briefId || i >= parts.length) { if (my === briefId) stopBrief(); return; }
+      speakLang(parts[i++], 'ko-KR').then(function () { setTimeout(next, 250); });
+    };
+    next();
+  }
+  function stopBrief() {
+    briefId++; var b = $('briefbtn'); b.className = 'briefbtn'; b.textContent = '🔊 오늘 안내';
+    try { if (curAudio) curAudio.pause(); } catch (e) {}
+    try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
+  }
+  $('briefbtn').addEventListener('click', function (ev) {
+    ev.stopPropagation(); cyclePause();
+    if ($('briefbtn').className.indexOf('on') >= 0) stopBrief(); else runBrief();
+  });
+  // 정한 시각이 되면 하루 한 번 읽어요 (밤 화면이어도 읽고, 화면을 잠깐 밝혀요)
+  setInterval(function () {
+    if (!CFG.briefOn || !CFG.briefTime) return;
+    var d = new Date(), key = 'brief_' + dayKey(d);
+    if (!dayMatch(CFG.briefDays, d.getDay())) return;
+    var now = d.getHours() * 60 + d.getMinutes(), at = mins(CFG.briefTime);
+    if (at == null || now < at || now > at + 10) return;
+    try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch (e) { if (window['_' + key]) return; window['_' + key] = 1; }
+    nightWakeUntil = Date.now() + 5 * 60 * 1000; tick();
+    runBrief();
+  }, 20000);
 
   // ---------- 학교 소식 본문 보기 ----------
   function openNotice(row) {

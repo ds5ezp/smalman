@@ -120,6 +120,9 @@ var GENERAL_KEYS = [
   ['학사일정 보이기', true, '학교 학사일정(방학, 시험, 행사)을 일정 칸에 같이 보여줘요'],
   ['학교 소식 개수', 2, '학교마다 최근 소식 몇 개를 보여줄지 (공지사항·가정통신문 합쳐서)'],
   ['사진 개수 (최근 것부터)', 10, '사진 칸에 최근 사진 몇 장만 보여줄지. 0 이면 전부'],
+  ['아침 안내 켜기', true, '체크하면 정한 시각에 오늘 날씨·급식·아이별 과목을 소리로 읽어줘요. 탭 화면의 🔊 오늘 안내 버튼으로 언제든 들어볼 수 있어요'],
+  ['아침 안내 시각', '07:30', '아침 안내를 읽을 시각 (예: 07:30)'],
+  ['아침 안내 요일', '평일', '매일 / 평일 / 주말 / 월,수,금 처럼'],
   ['학교 사진첩 주소', '', '학교 홈페이지 사진첩(갤러리) 목록 화면의 주소. 최근 학교 사진을 사진 칸에 같이 보여줘요'],
   ['학교 사진 개수', 6, '학교 사진첩에서 최근 몇 장을 가져올지'],
   ['구글 포토 공유 앨범 주소', '', '구글 포토 앨범 → 공유 → 링크 만들기로 나온 https://photos.app.goo.gl/... 주소. 앨범에 사진을 넣으면 1시간 안에 화면에 나와요']
@@ -156,12 +159,12 @@ function setupSheet() {
   if (g.getLastRow() < 2) {
     g.getRange(1, 1, 1, 3).setValues([['항목', '값', '설명']]).setFontWeight('bold').setBackground('#f2b45a');
     g.getRange(2, 1, GENERAL_KEYS.length, 3).setValues(GENERAL_KEYS);
-    g.getRange(2, 2).insertCheckboxes();
+    GENERAL_KEYS.forEach(function (k, i) { if (typeof k[1] === 'boolean') g.getRange(2 + i, 2).insertCheckboxes(); });
     g.setColumnWidth(1, 190); g.setColumnWidth(3, 460); g.setFrozenRows(1);
   } else {
     // 예전에 만든 시트에는 새로 생긴 항목만 아래에 더해요.
     var have = g.getRange(2, 1, g.getLastRow() - 1, 1).getValues().map(function (r) { return String(r[0]).trim(); });
-    GENERAL_KEYS.forEach(function (k) { if (have.indexOf(k[0]) < 0) g.appendRow(k); });
+    GENERAL_KEYS.forEach(function (k) { if (have.indexOf(k[0]) < 0) { g.appendRow(k); if (typeof k[1] === 'boolean') g.getRange(g.getLastRow(), 2).insertCheckboxes(); } });
   }
   var dm = ss.getSheetByName('화면 밝기') || ss.insertSheet('화면 밝기');
   if (dm.getLastRow() < 2) {
@@ -312,6 +315,9 @@ function apiConfig(key) {
     pauseSec: Number(G['손으로 누른 뒤 멈춤(초)']) || 60,
     fontScale: Number(G['글자 크기(%)']) || 100,
     wordAutoSpeak: G['영어 단어 자동 발음'] === true,
+    briefOn: G['아침 안내 켜기'] === undefined ? true : G['아침 안내 켜기'] === true,
+    briefTime: (function (v) { return v instanceof Date ? Utilities.formatDate(v, Session.getScriptTimeZone(), 'HH:mm') : String(v || '07:30').trim(); })(G['아침 안내 시각']),
+    briefDays: String(G['아침 안내 요일'] || '평일'),
     screens: screens
   };
 }
