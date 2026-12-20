@@ -734,12 +734,30 @@
     // 단어(영어) → 뜻(한국어) → 예문(영어). 예문 해석은 읽지 않아요.
     return speakEn(w.word).then(gap(500))
       .then(still(function () { return w.mean ? speakLang(w.mean, 'ko-KR') : null; })).then(gap(700))
-      .then(still(function () { return w.ex ? speakEn(w.ex) : null; }));
+      .then(still(function () { return w.ex ? speakEn(w.ex) : null; }))
+      .then(function () { return my === sayId; });
   }
   $('wordCard').addEventListener('click', function (ev) {
     var b = ev.target.closest('.say'); if (!b) return;
-    ev.stopPropagation(); sayWord(+b.getAttribute('data-i'));
+    ev.stopPropagation(); cyclePause(); zoomIdle();
+    playWords(+b.getAttribute('data-i'));
   });
+  // 🔊 을 누르면 그 단어를 다 읽은 뒤 다음 단어로 넘어가 이어서 읽고, 마지막 단어 뒤에는 다음 화면으로 넘어가요.
+  function playWords(i) {
+    sayWord(i).then(function (done) {
+      if (!done) return;  // 중간에 다른 걸 눌렀으면 멈춤
+      var big = zoomed === $('wordCard');
+      if (i < words.length - 1) {
+        showWord(i + 1);
+        if (big) setTimeout(function () { if (wordIdx === i + 1) playWords(i + 1); }, 900);
+      } else if (big) {
+        setTimeout(function () {
+          if (zoomed !== $('wordCard')) return;
+          if (CFG.autoCycle) { cyc.pausedUntil = 0; cycleNext(); } else zoomClose();
+        }, 1200);
+      }
+    });
+  }
 
   // ---------- 학교 소식 (홈페이지 공지·가정통신문) ----------
   function renderNotices(list) {
@@ -1022,8 +1040,7 @@
     }
     if (cur && cur.id === 'wordCard' && zoomed === $('wordCard') && wordIdx < words.length - 1) {
       showWord(wordIdx + 1);  // 단어 하나에 한 화면씩
-      if (CFG.wordAutoSpeak) setTimeout(function () { sayWord(wordIdx); }, 700);
-      zbar(cur.sec || 10); cyc.timer = setTimeout(cycleNext, (cur.sec || 10) * 1000); return;
+      return wordScreen(cur.sec || 10, 700);
     }
     for (var tries = 0; tries < list.length; tries++) {
       cyc.i = (cyc.i + 1) % list.length;
@@ -1031,9 +1048,19 @@
       if (cycleShow(list[cyc.i].id) !== false) break;
     }
     var sec = list[cyc.i].sec || 10;
-    if (list[cyc.i].id === 'wordCard' && CFG.wordAutoSpeak) setTimeout(function () { sayWord(wordIdx); }, 900);
+    if (list[cyc.i].id === 'wordCard' && CFG.wordAutoSpeak) return wordScreen(sec, 900);
     zbar(list[cyc.i].id === 'overview' ? 0 : sec);
     cyc.timer = setTimeout(cycleNext, sec * 1000);
+  }
+  // 자동 발음이 켜져 있으면 다 읽고 나서 다음으로 (정한 시간보다 빨리 넘어가지는 않아요, 최대 45초)
+  function wordScreen(sec, delay) {
+    var t0 = Date.now(), moved = false, go = function () {
+      if (moved) return; moved = true; clearTimeout(cyc.timer);
+      cyc.timer = setTimeout(cycleNext, Math.max(800, sec * 1000 - (Date.now() - t0)));
+    };
+    zbar(sec);
+    cyc.timer = setTimeout(go, 45000);
+    setTimeout(function () { sayWord(wordIdx).then(function (done) { if (done) go(); }); }, delay);
   }
   document.addEventListener('touchstart', zoomIdle, { passive: true });
 
