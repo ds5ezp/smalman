@@ -125,14 +125,23 @@
   .word .ko { font-size: 1.7rem; color: #e7e3da; }
   .word .say { margin-left: auto; font-size: 2rem; line-height: 1; padding: .2rem .4rem; }
   .word .ex, .word .exko, .word .lv { display: none; }
-  .word .item + .item { display: none; }
+  .word .item:not(.cur) { display: none; }
+  .word .wl .cnt { color: var(--sub); font-weight: 400; margin-left: .6rem; }
   .word.zoom { background: var(--card); padding: 2rem 2.4rem; display: flex; flex-direction: column; }
-  .word.zoom #words { display: flex; flex-direction: column; justify-content: center; gap: 1.6rem; flex: 1; }
-  .word.zoom .item + .item { display: block; border-top: 1px solid var(--line); padding-top: 1.4rem; }
-  .word.zoom .en { font-size: 3.6rem; }
-  .word.zoom .ko { font-size: 2.2rem; }
-  .word.zoom .ex { display: block; font-size: 1.8rem; margin-top: .5rem; line-height: 1.35; }
-  .word.zoom .exko { display: block; font-size: 1.45rem; color: var(--sub); margin-top: .2rem; }
+  .word.zoom #words { display: flex; flex-direction: column; flex: 1; }
+  .word.zoom .item.cur { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; animation: wIn .45s ease; }
+  @keyframes wIn { from { opacity: 0; transform: translateX(2rem); } to { opacity: 1; transform: none; } }
+  .word.zoom { overflow: hidden; }
+  .word.zoom .w1 { flex-wrap: wrap; justify-content: center; align-items: center; gap: .2rem 1rem; }
+  .word.zoom .en { flex-basis: 100%; font-size: 4.4rem; line-height: 1.1; }
+  .word.zoom .say { margin: 0; font-size: 2rem; }
+  .word.zoom .ko { font-size: 2.3rem; }
+  .word.zoom .ex { display: block; font-size: 1.65rem; margin-top: 1rem; line-height: 1.3; }
+  .word.zoom .exko { display: block; font-size: 1.35rem; color: var(--sub); margin-top: .3rem; }
+  .word.zoom .dots { display: flex; justify-content: center; gap: .6rem; margin-top: .6rem; }
+  .word .dots { display: none; }
+  .word .dots i { width: .9rem; height: .9rem; border-radius: 50%; background: var(--line); }
+  .word .dots i.on { background: var(--accent); }
   .word.zoom .lv { display: inline-block; font-size: 1.1rem; color: var(--dim); border: 1px solid var(--line); border-radius: .5rem; padding: 0 .5rem; }
   .word .ex b { color: var(--accent); }
 
@@ -555,18 +564,30 @@
   }
   function loadTt() { return api('apiTimetable').then(renderTt).catch(function (e) { status('시간표 오류: ' + msg(e)); }); }
   // ---------- 오늘의 영어 단어 ----------
-  var words = [], wordAudio = {};
+  var words = [], wordAudio = {}, wordIdx = 0;
   function renderWords(list) {
     words = list || [];
     if (!words.length) { $('wordCard').style.display = 'none'; return; }
     $('wordCard').style.display = '';
-    $('words').innerHTML = '<div class="wl">오늘의 영어 단어</div>' + words.map(function (w, i) {
+    if (wordIdx >= words.length) wordIdx = 0;
+    $('words').innerHTML = '<div class="wl">오늘의 영어 단어<span class="cnt"></span></div>' + words.map(function (w, i) {
       var ex = esc(w.ex).replace(new RegExp('(' + w.word.replace(/[^a-z]/gi, '') + '\\w*)', 'i'), '<b>$1</b>');
       return '<div class="item"><div class="w1"><span class="en">' + esc(w.word) + '</span><span class="ko">' + esc(w.mean) + '</span>' +
         (w.level ? '<span class="lv">' + esc(w.level) + '</span>' : '') + '<span class="say" data-i="' + i + '">🔊</span></div>' +
         (w.ex ? '<div class="ex">' + ex + '</div><div class="exko">' + esc(w.exKo) + '</div>' : '') + '</div>';
-    }).join('');
+    }).join('') + (words.length > 1 ? '<div class="dots">' + words.map(function () { return '<i></i>'; }).join('') + '</div>' : '');
+    showWord(wordIdx);
   }
+  // 단어는 한 번에 하나씩 보여줍니다. 아래 띠에서는 12초마다, 크게 볼 때는 누르거나 자동 넘김으로 다음 단어.
+  function showWord(i) {
+    if (!words.length) return;
+    wordIdx = (i + words.length) % words.length;
+    var items = $('words').querySelectorAll('.item'), dots = $('words').querySelectorAll('.dots i');
+    for (var k = 0; k < items.length; k++) items[k].className = 'item' + (k === wordIdx ? ' cur' : '');
+    for (k = 0; k < dots.length; k++) dots[k].className = k === wordIdx ? 'on' : '';
+    var c = $('words').querySelector('.cnt'); if (c) c.textContent = words.length > 1 ? (wordIdx + 1) + ' / ' + words.length : '';
+  }
+  setInterval(function () { if (zoomed !== $('wordCard') && words.length > 1) showWord(wordIdx + 1); }, 12000);
   function loadWords() { return api('apiWords').then(renderWords).catch(function (e) { status('영어 단어 오류: ' + msg(e)); }); }
   function speakEn(text) {
     if (!DEMO && wordAudio[text] === undefined) {
@@ -730,7 +751,7 @@
     var pad = parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.2;
     var bar = card.id === 'photo' ? 0 : pad * 5.2;  // 크게 볼 때 위쪽에 큰 시계 자리
     var fw = innerWidth - 2 * pad, fh = innerHeight - 2 * pad - bar;
-    var room = card.id === 'wordCard' ? 0.5 : card.id === 'weather' ? 0.74 : card.id === 'mealsCard' ? 0.7 : card.id === 'photo' ? 1 : 0.88;  // 크게 볼 때 내용이 더 들어갈 여유
+    var room = card.id === 'wordCard' ? 0.6 : card.id === 'weather' ? 0.74 : card.id === 'mealsCard' ? 0.7 : card.id === 'photo' ? 1 : 0.88;  // 크게 볼 때 내용이 더 들어갈 여유
     var z = Math.min(fw / r.width, fh / r.height) * room;
     z = Math.max(1, Math.min(z, card.id === 'photo' ? 3 : 1.9));
     var w = fw / z, h = fh / z;
@@ -782,9 +803,10 @@
     var card = t.closest('#' + ZOOMABLE.join(', #'));
     if (!card) return;
     var nt = card.id === 'mealsCard' && PANES[paneIdx] === 'paneNt';
+    if (zoomed === card && card.id === 'wordCard' && wordIdx < words.length - 1) { showWord(wordIdx + 1); return; }
     if (zoomed === card) zoomClose();
     else if (zoomed) { zoomClose(); setTimeout(function () { zoomOpen(card, false, nt); }, 650); }
-    else zoomOpen(card, false, nt);
+    else { if (card.id === 'wordCard') showWord(0); zoomOpen(card, false, nt); }
   });
 
   // ---------- 자동 넘김 (구글 시트 '화면 순서' 탭) ----------
@@ -819,12 +841,19 @@
     if (Date.now() < cyc.pausedUntil || isNightNow || document.hidden) {
       cyc.timer = setTimeout(cycleNext, Math.max(2000, Math.min(10000, cyc.pausedUntil - Date.now()))); return;
     }
+    var cur = list[cyc.i];
+    if (cur && cur.id === 'wordCard' && zoomed === $('wordCard') && wordIdx < words.length - 1) {
+      showWord(wordIdx + 1);  // 단어 하나에 한 화면씩
+      if (CFG.wordAutoSpeak) setTimeout(function () { sayWord(wordIdx); }, 700);
+      zbar(cur.sec || 10); cyc.timer = setTimeout(cycleNext, (cur.sec || 10) * 1000); return;
+    }
     for (var tries = 0; tries < list.length; tries++) {
       cyc.i = (cyc.i + 1) % list.length;
+      if (list[cyc.i].id === 'wordCard') showWord(0);
       if (cycleShow(list[cyc.i].id) !== false) break;
     }
     var sec = list[cyc.i].sec || 10;
-    if (list[cyc.i].id === 'wordCard' && CFG.wordAutoSpeak) setTimeout(function () { sayWord(0); }, 900);
+    if (list[cyc.i].id === 'wordCard' && CFG.wordAutoSpeak) setTimeout(function () { sayWord(wordIdx); }, 900);
     zbar(list[cyc.i].id === 'overview' ? 0 : sec);
     cyc.timer = setTimeout(cycleNext, sec * 1000);
   }
