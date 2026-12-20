@@ -41,14 +41,14 @@
   /* 시계 */
   .clock { position: absolute; left: 0; right: 0; top: 0; padding: 1.4rem 1.8rem 4rem;
     background: linear-gradient(rgba(0,0,0,.5), rgba(0,0,0,0)); text-shadow: 0 .1rem 1rem rgba(0,0,0,.5); pointer-events: none; }
-  .time { font-size: 8.4rem; font-weight: 300; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .time { font-size: calc(8.4rem / var(--fs, 1)); font-weight: 300; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
   .time .ampm { font-size: 2.4rem; font-weight: 500; color: rgba(255,255,255,.8); margin-left: .6rem; letter-spacing: 0; }
   .date { font-size: 2rem; color: rgba(255,255,255,.85); margin-top: .6rem; font-weight: 500; }
 
   /* 날씨 */
   .wx-now { display: flex; align-items: center; gap: 1rem; }
-  .wx-icon { font-size: 5.6rem; line-height: 1; }
-  .wx-temp { font-size: 6.4rem; font-weight: 600; line-height: 1; letter-spacing: -.03em; }
+  .wx-icon { font-size: calc(5.6rem / var(--fs, 1)); line-height: 1; }
+  .wx-temp { font-size: calc(6.4rem / var(--fs, 1)); font-weight: 600; line-height: 1; letter-spacing: -.03em; }
   .wx-meta { font-size: 1.65rem; color: var(--sub); line-height: 1.5; margin-left: auto; text-align: right; }
   .wx-meta b { color: var(--text); font-weight: 700; font-size: 1.6rem; }
   .advice { margin-top: 1rem; border-radius: 1.1rem; padding: .8rem 1.1rem; font-size: 1.77rem; font-weight: 600; line-height: 1.35;
@@ -92,7 +92,7 @@
     pointer-events: none; transition: opacity .3s; }
   .zclose.on { opacity: 1; pointer-events: auto; }
   .card, .photo { cursor: pointer; }
-  .zclock { position: fixed; left: 2.4rem; top: 1rem; z-index: 25; font-size: 5.4rem; font-weight: 600; letter-spacing: -.02em;
+  .zclock { position: fixed; left: 2.4rem; top: 1rem; z-index: 25; font-size: calc(5.4rem / var(--fs, 1)); font-weight: 600; letter-spacing: -.02em;
     font-variant-numeric: tabular-nums; color: var(--text); opacity: 0; pointer-events: none; transition: opacity .3s; line-height: 1; }
   .zclock span { font-size: 2rem; font-weight: 500; color: var(--sub); margin-left: .5rem; }
   .zclock small { font-size: 2rem; font-weight: 500; color: var(--sub); margin-left: 1.6rem; letter-spacing: 0; }
@@ -117,6 +117,10 @@
 
 
   /* 모아보기에서는 덜 중요한 줄을 숨기고 글자를 키웁니다 (크게 보기에서는 모두 보임) */
+  .card:not(.zoom) .stat em { display: none; }
+  .card:not(.zoom) .stat span { font-size: calc(1.28rem / var(--fs, 1)); white-space: nowrap; }
+  .card:not(.zoom) .dev .v { font-size: calc(1.5rem / var(--fs, 1)); }
+  .card:not(.zoom) .dev .ic { font-size: calc(1.6rem / var(--fs, 1)); }
   .card:not(.zoom) .hours, .card:not(.zoom) .ev .where, .card:not(.zoom) .dev .r, .card:not(.zoom) .meal h4 small { display: none; }
   .card:not(.zoom) .tmr { margin-top: auto; }
   /* 오늘의 영어 단어 */
@@ -793,12 +797,13 @@
     if (zoomed || !card || card.style.display === 'none') return;
     if (card.id === 'mealsCard') card.classList.toggle('zoom-nt', !!nt);
     var r = card.getBoundingClientRect();
-    var pad = parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.2;
+    var pad = parseFloat(getComputedStyle(document.documentElement).fontSize) / fsNow * 1.2;
     var bar = card.id === 'photo' ? 0 : pad * 5.2;  // 크게 볼 때 위쪽에 큰 시계 자리
     var fw = innerWidth - 2 * pad, fh = innerHeight - 2 * pad - bar;
     var room = card.id === 'wordCard' ? 0.6 : card.id === 'weather' ? 0.74 : card.id === 'mealsCard' ? 0.7 : card.id === 'photo' ? 1 : 0.88;  // 크게 볼 때 내용이 더 들어갈 여유
     var z = Math.min(fw / r.width, fh / r.height) * room;
     z = Math.max(1, Math.min(z, card.id === 'photo' ? 3 : 1.9));
+    if (card.id !== 'photo') z = z / fsNow;  // 모아보기 글자를 키워도 크게 보기 화면 글자는 그대로
     var w = fw / z, h = fh / z;
     ph = document.createElement('div'); ph.className = 'ph';
     ph.style.gridArea = getComputedStyle(card).gridArea;
@@ -1000,7 +1005,12 @@
 
   // ---------- 시작 ----------
   function every(fn, sec) { fn(); setInterval(fn, sec * 1000); }
-  function applyFont() { document.documentElement.style.setProperty('--fs', Math.max(0.8, Math.min(1.4, (CFG.fontScale || 100) / 100))); }
+  // 모아보기 화면은 기본으로 10% 크게 (큰 시계·기온은 그대로) (시트 '글자 크기(%)' 100 = 이 크기). 크게 보기 화면은 글자 크기가 그대로예요.
+  var FONT_BASE = 1.1, fsNow = FONT_BASE;
+  function applyFont() {
+    fsNow = Math.max(0.8, Math.min(1.6, FONT_BASE * (CFG.fontScale || 100) / 100));
+    document.documentElement.style.setProperty('--fs', fsNow);
+  }
   function start() {
     api('apiConfig').then(function (c) { CFG = c; applyFont(); myVer = c.ver; }).catch(function (e) { status('설정 오류: ' + msg(e)); }).then(function () {
       every(tick, 1);
