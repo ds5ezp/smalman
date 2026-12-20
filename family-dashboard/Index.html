@@ -497,7 +497,31 @@
     }
     $('weather').innerHTML = html;
   }
-  function loadWeather() { return api('apiWeather').then(renderWeather).catch(function (e) { status('날씨 오류: ' + msg(e)); }); }
+  // 구글 쪽에서 날씨를 못 가져오면 탭이 직접 Open-Meteo 에서 가져와요.
+  function weatherDirect() {
+    if (!window.fetch || CFG.lat == null) return Promise.reject(new Error('위치 설정 없음'));
+    var base = 'latitude=' + CFG.lat + '&longitude=' + CFG.lon + '&timezone=Asia%2FSeoul&wind_speed_unit=ms';
+    var fu = 'https://api.open-meteo.com/v1/forecast?' + base +
+      '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day' +
+      '&hourly=temperature_2m,weather_code,precipitation_probability,precipitation,wind_speed_10m&forecast_hours=24' +
+      '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,sunrise,sunset&forecast_days=6';
+    var au = 'https://air-quality-api.open-meteo.com/v1/air-quality?' + base + '&current=pm10,pm2_5';
+    var j = function (u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error('응답 ' + r.status); return r.json(); }); };
+    return Promise.all([j(fu), j(au).catch(function () { return null; })]).then(function (a) {
+      var fc = a[0], aq = a[1];
+      if (!fc || !fc.current) throw new Error('날씨 자료 없음');
+      return { current: fc.current, hourly: fc.hourly, daily: fc.daily, air: aq && aq.current ? { pm10: aq.current.pm10, pm25: aq.current.pm2_5 } : null, updated: new Date().toISOString() };
+    });
+  }
+  function loadWeather() {
+    return api('apiWeather').catch(function (e) { return weatherDirect().catch(function () { throw e; }); })
+      .then(renderWeather)
+      .catch(function (e) {
+        status('날씨 오류: ' + msg(e));
+        if (!$('weather').querySelector('.wx-now')) $('weather').innerHTML = '<div class="label"><span>날씨</span></div><div class="empty">날씨를 못 불러왔어요. 잠시 뒤 다시 시도해요.<br><small>' + esc(msg(e)) + '</small></div>';
+        setTimeout(loadWeather, 3 * 60 * 1000);
+      });
+  }
 
   // ---------- 일정 ----------
   function dayKey(d) { return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }

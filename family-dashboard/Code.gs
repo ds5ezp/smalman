@@ -298,6 +298,7 @@ function apiConfig(key) {
     noticeCount: Math.max(1, Math.min(10, Number(G['학교 소식 개수']) || 2)),
     appUrl: ScriptApp.getService().getUrl(),
     placeName: CONFIG.PLACE_NAME,
+    lat: CONFIG.LATITUDE, lon: CONFIG.LONGITUDE,
     photoSeconds: CONFIG.PHOTO_SECONDS,
     nightStart: CONFIG.NIGHT_START,
     nightEnd: CONFIG.NIGHT_END,
@@ -328,8 +329,15 @@ function apiWeather(key) {
     'https://air-quality-api.open-meteo.com/v1/air-quality?' + base + '&current=pm10,pm2_5'
   ];
   var res = UrlFetchApp.fetchAll(urls.map(function (u) { return { url: u, muteHttpExceptions: true }; }));
-  var fc = JSON.parse(res[0].getContentText());
-  var aq = res[1].getResponseCode() === 200 ? JSON.parse(res[1].getContentText()) : null;
+  // 구글 서버는 여러 사람이 같은 주소를 써서 Open-Meteo 가 가끔 막아요(429). 그럴 땐 오류를 내고 캐시하지 않아요.
+  // 화면은 그 오류를 보면 탭에서 직접 Open-Meteo 를 불러요.
+  var fc = null;
+  try { fc = JSON.parse(res[0].getContentText()); } catch (e) {}
+  if (res[0].getResponseCode() !== 200 || !fc || fc.error || !fc.current) {
+    throw new Error('날씨 서버 응답 ' + res[0].getResponseCode() + (fc && fc.reason ? ' (' + fc.reason + ')' : ''));
+  }
+  var aq = null;
+  try { aq = res[1].getResponseCode() === 200 ? JSON.parse(res[1].getContentText()) : null; } catch (e) {}
 
   var out = {
     current: fc.current,
