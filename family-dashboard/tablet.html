@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>우리집</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #14161a; overflow: hidden; }
+  iframe { border: 0; width: 100%; height: 100%; display: block; }
+  .help { color: #e7e3da; font: 18px/1.6 sans-serif; padding: 2em; }
+  .help code { background: #262a31; padding: .1em .4em; border-radius: 4px; word-break: break-all; }
+</style>
+</head>
+<body>
+<!--
+  가족 대시보드를 감싸는 페이지예요. 이렇게 열면
+  1) 맨 위의 구글 안내 띠가 보통 안 보이고
+  2) Apps Script 를 새로 배포하면 탭이 알아서 새로고침돼요.
+
+  여는 주소:  (이 페이지 주소)#(웹앱 주소)?key=(ACCESS_KEY)
+  예)  https://ds5ezp.github.io/smalman/family-dashboard/tablet.html#https://script.google.com/macros/s/AKfy.../exec?key=1234
+  웹앱 주소와 키는 # 뒤에 있어서 깃허브 서버로는 전송되지 않아요.
+-->
+<script>
+  var app = decodeURIComponent(location.hash.slice(1));
+  if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(app)) {
+    document.body.innerHTML = '<div class="help">주소 뒤에 <code>#웹앱주소?key=접근키</code> 를 붙여서 열어 주세요.<br>' +
+      '예) <code>' + location.href.split('#')[0] + '#https://script.google.com/macros/s/.../exec?key=1234</code></div>';
+  } else {
+    var f = document.createElement('iframe');
+    f.allow = 'autoplay; fullscreen';
+    f.src = app;
+    document.body.appendChild(f);
+    var reloading = false;
+    window.addEventListener('message', function (ev) {
+      if (!ev.data || ev.data.dashboard !== 'reload' || reloading) return;
+      if (!/(^|\.)google(usercontent)?\.com$/.test(new URL(ev.origin).hostname)) return;
+      reloading = true;
+      setTimeout(function () { location.reload(); }, 1500);
+    });
+  }
+</script>
+</body>
+</html>

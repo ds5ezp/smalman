@@ -108,6 +108,7 @@
   .unlock { position: fixed; left: 50%; bottom: 1.6rem; transform: translateX(-50%); z-index: 35; background: var(--accent); color: #2a1d08;
     font-size: 1.83rem; font-weight: 700; padding: .9rem 1.8rem; border-radius: 99rem; box-shadow: 0 .6rem 2rem rgba(0,0,0,.5); display: none; }
   .unlock.on { display: block; }
+  .unlock.newver { background: #8fd18a; top: 1.6rem; bottom: auto; z-index: 45; }
   .zbar { position: fixed; left: 0; bottom: 0; height: .35rem; width: 0; background: var(--accent); z-index: 26; opacity: 0; }
   .zbar.on { opacity: .8; }
 
@@ -303,6 +304,7 @@
 <div class="zclock" id="zclock"></div>
 <div class="ann" id="ann"><div class="ann-who" id="annWho"></div><div class="ann-text" id="annText"></div><div class="ann-hint">화면을 누르면 닫혀요</div></div>
 <div class="unlock" id="unlock">🔊 한 번 눌러서 소리 켜기</div>
+<div class="unlock newver" id="newver">✨ 새 버전이 나왔어요 · 눌러서 새로고침</div>
 <div class="night" id="night"></div>
 
 <script>
@@ -563,6 +565,21 @@
     }).join('');
   }
   function loadTt() { return api('apiTimetable').then(renderTt).catch(function (e) { status('시간표 오류: ' + msg(e)); }); }
+  // ---------- 새로 배포하면 새로고침 ----------
+  // 감싸는 페이지(tablet.html)로 열었으면 알아서 새로고침하고, 아니면 눌러서 새로고침하는 버튼을 띄워요.
+  var myVer = null;
+  function checkVersion(c) {
+    if (!c || !c.ver || !myVer || c.ver === myVer || annBusy) return;
+    try { window.top.postMessage({ dashboard: 'reload' }, '*'); } catch (e) {}
+    var u = $('newver');
+    u.className = 'unlock newver on';
+    u.onclick = function (ev) {
+      ev.stopPropagation();
+      var key = (CFG.appUrl && KEY) ? CFG.appUrl + '?key=' + encodeURIComponent(KEY) : null;
+      if (key) window.open(key, '_top'); else location.reload();
+    };
+  }
+
   // ---------- 오늘의 영어 단어 ----------
   var words = [], wordAudio = {}, wordIdx = 0;
   function renderWords(list) {
@@ -961,7 +978,7 @@
   function every(fn, sec) { fn(); setInterval(fn, sec * 1000); }
   function applyFont() { document.documentElement.style.setProperty('--fs', Math.max(0.8, Math.min(1.4, (CFG.fontScale || 100) / 100))); }
   function start() {
-    api('apiConfig').then(function (c) { CFG = c; applyFont(); }).catch(function (e) { status('설정 오류: ' + msg(e)); }).then(function () {
+    api('apiConfig').then(function (c) { CFG = c; applyFont(); myVer = c.ver; }).catch(function (e) { status('설정 오류: ' + msg(e)); }).then(function () {
       every(tick, 1);
       every(loadWeather, 15 * 60);
       every(loadEvents, 5 * 60);
@@ -978,7 +995,7 @@
       setInterval(nextPhoto, (CFG.photoSeconds || 20) * 1000);
       setInterval(loadPhotoList, 60 * 60 * 1000);
       // 시트에서 바꾼 설정을 2분마다 다시 읽습니다.
-      setInterval(function () { api('apiConfig').then(function (c) { CFG = c; applyFont(); }).catch(function () {}); }, 2 * 60 * 1000);
+      setInterval(function () { api('apiConfig').then(function (c) { CFG = c; applyFont(); checkVersion(c); }).catch(function () {}); }, 2 * 60 * 1000);
       cyc.timer = setTimeout(cycleNext, ((CFG.screens && CFG.screens[0] && CFG.screens[0].id === 'overview' ? CFG.screens[0].sec : 0) || 15) * 1000);
       cyc.i = CFG.screens && CFG.screens[0] && CFG.screens[0].id === 'overview' ? 0 : -1;
     });

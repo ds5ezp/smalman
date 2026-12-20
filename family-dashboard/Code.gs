@@ -279,11 +279,22 @@ function applySheet_() {
 }
 
 // ---------- 화면 설정 ----------
+// 화면(Index.html) 내용이 바뀌면 값이 바뀝니다. 탭은 이걸 보고 새 배포를 알아채요.
+function pageVersion_() {
+  var c = CacheService.getScriptCache(), v = c.get('page_ver');
+  if (v) return v;
+  v = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, HtmlService.createHtmlOutputFromFile('Index').getContent())).slice(0, 12);
+  c.put('page_ver', v, 300);
+  return v;
+}
+
 function apiConfig(key) {
   check_(key);
   var sh = applySheet_(), G = sh.general;
   var screens = sh.screens.length ? sh.screens : SCREEN_ROWS.filter(function (r) { return r[2]; }).map(function (r) { return { id: SCREEN_IDS[r[0]], sec: r[1] }; });
   return {
+    ver: pageVersion_(),
+    appUrl: ScriptApp.getService().getUrl(),
     placeName: CONFIG.PLACE_NAME,
     photoSeconds: CONFIG.PHOTO_SECONDS,
     nightStart: CONFIG.NIGHT_START,
