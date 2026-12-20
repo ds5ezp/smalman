@@ -656,16 +656,28 @@
   }
   setInterval(function () { if (zoomed !== $('wordCard') && words.length > 1) showWord(wordIdx + 1); }, 12000);
   function loadWords() { return api('apiWords').then(renderWords).catch(function (e) { status('영어 단어 오류: ' + msg(e)); }); }
-  function speakEn(text) {
-    if (!DEMO && wordAudio[text] === undefined) {
-      wordAudio[text] = api('apiTts', text, '기본', 'en-US').catch(function () { return null; });
+  // 영어는 영어 음성으로, 한글 뜻은 한국어 음성으로 따로 읽어요.
+  function speakEn(text) { return speakLang(text, 'en-US'); }
+  function speakLang(text, lang) {
+    var ck = lang + '|' + text;
+    if (!DEMO && wordAudio[ck] === undefined) {
+      wordAudio[ck] = api('apiTts', text, '기본', lang).catch(function () { return null; });
     }
-    return Promise.resolve(DEMO ? null : wordAudio[text]).then(function (src) {
+    return Promise.resolve(DEMO ? null : wordAudio[ck]).then(function (src) {
       if (src) return playUrl(src);
       return new Promise(function (done) {
         if (!window.speechSynthesis) return done();
-        var u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = 0.85;
-        var en = speechSynthesis.getVoices().filter(function (v) { return /^en[-_]US/i.test(v.lang); })[0]; if (en) u.voice = en;
+        var u = new SpeechSynthesisUtterance(text); u.lang = lang; u.rate = lang === 'en-US' ? 0.85 : 1;
+        if (lang !== 'en-US') {
+          var ko = speechSynthesis.getVoices().filter(function (v) { return /^ko/i.test(v.lang); })[0]; if (ko) u.voice = ko;
+          u.onend = u.onerror = function () { done(); }; setTimeout(done, 15000);
+          speechSynthesis.cancel(); speechSynthesis.speak(u); return;
+        }
+        // 구글 영어 음성 → 다른 미국 영어 → 아무 영어 순으로 골라요 (한국어 음성이 영어를 읽으면 어색해요)
+        var vs = speechSynthesis.getVoices(), pick = function (f) { return vs.filter(f)[0]; };
+        var en = pick(function (v) { return /^en[-_]US/i.test(v.lang) && /google/i.test(v.name); }) ||
+          pick(function (v) { return /^en[-_]US/i.test(v.lang); }) || pick(function (v) { return /^en/i.test(v.lang); });
+        if (en) u.voice = en;
         u.onend = u.onerror = function () { done(); }; setTimeout(done, 15000);
         speechSynthesis.cancel(); speechSynthesis.speak(u);
       });
@@ -673,7 +685,10 @@
   }
   function sayWord(i) {
     var w = words[i]; if (!w || annBusy) return Promise.resolve();
-    return speakEn(w.word).then(function () { return new Promise(function (r) { setTimeout(r, 600); }); })
+    var gap = function (ms) { return function () { return new Promise(function (r) { setTimeout(r, ms); }); }; };
+    // 단어(영어) → 뜻(한국어) → 예문(영어). 예문 해석은 읽지 않아요.
+    return speakEn(w.word).then(gap(500))
+      .then(function () { return w.mean ? speakLang(w.mean, 'ko-KR') : null; }).then(gap(700))
       .then(function () { return w.ex ? speakEn(w.ex) : null; });
   }
   $('wordCard').addEventListener('click', function (ev) {

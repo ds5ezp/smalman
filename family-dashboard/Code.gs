@@ -936,7 +936,7 @@ function apiTts(key, text, who, lang) {
   var voice = CONFIG.TTS_VOICES[who] || CONFIG.TTS_VOICES['기본'] || 'Kore';
   var errors = [];
   if (CONFIG.GEMINI_API_KEY) {
-    try { return geminiTts_(text, voice); } catch (e) { errors.push(e.message); }
+    try { return geminiTts_(text, voice, lang); } catch (e) { errors.push(e.message); }
   }
   if (CONFIG.GCP_TTS_KEY) {
     try { return cloudTts_(text, voice, lang); } catch (e) { errors.push(e.message); }
@@ -945,11 +945,15 @@ function apiTts(key, text, who, lang) {
   return null;
 }
 
-function geminiTts_(text, voice) {
+function geminiTts_(text, voice, lang) {
   var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + CONFIG.GEMINI_TTS_MODEL + ':generateContent';
+  // 영어 단어는 한국어 말투 지시를 빼고, 영어 선생님처럼 또박또박 읽으라고 앞에 적어줘요.
+  // (단어 하나만 보내면 모델이 엉뚱하게 읽는 일이 있어서 지시문을 붙입니다)
+  var en = /^en/i.test(lang || '');
+  var say = en ? 'Say clearly and a little slowly, in natural American English: ' + text : text;
   var body = function (withStyle, oldVoice) {
-    var part = { text: text };
-    if (withStyle && CONFIG.GEMINI_STYLE) part.speech_metadata = { style: CONFIG.GEMINI_STYLE };
+    var part = { text: say };
+    if (withStyle && !en && CONFIG.GEMINI_STYLE) part.speech_metadata = { style: CONFIG.GEMINI_STYLE };
     var vc = oldVoice ? { prebuiltVoiceConfig: { voiceName: voice } } : { voice: voice };
     return JSON.stringify({
       contents: [{ role: 'user', parts: [part] }],
