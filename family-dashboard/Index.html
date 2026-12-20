@@ -80,6 +80,18 @@
   .wx .days { display: none; }
   .zoom.wx .days { display: grid; }
   .zoom.wx .tmr { display: none; }
+  /* 날씨 크게 보기: 시간별 예보는 빼고 나머지를 크게 */
+  .zoom.wx .hours { display: none !important; }
+  .zoom.wx .wx-icon { font-size: calc(6.4rem / var(--fs, 1)); }
+  .zoom.wx .wx-temp { font-size: calc(7.6rem / var(--fs, 1)); }
+  .zoom.wx .wx-meta { font-size: 2rem; line-height: 1.4; } .zoom.wx .wx-meta b { font-size: 2.2rem; }
+  .zoom.wx .advice { font-size: 2.1rem; padding: .8rem 1.3rem; margin-top: .8rem; } .zoom.wx .advice .ai { font-size: 2.6rem; }
+  .zoom.wx .advice small { font-size: 1.55rem; }
+  .zoom.wx .stats { gap: .8rem; margin-top: .8rem; }
+  .zoom.wx .stat { padding: .6rem 1rem; }
+  .zoom.wx .stat span { font-size: 1.5rem; } .zoom.wx .stat b { font-size: 2.4rem; } .zoom.wx .stat em { font-size: 1.4rem; }
+  .zoom.wx .days { padding-top: .6rem; margin-top: .8rem; }
+  .zoom.wx .day { font-size: 1.6rem; line-height: 1.25; } .zoom.wx .day .i { font-size: 2.1rem; margin: 0; } .zoom.wx .day .t { font-size: 1.8rem; } .zoom.wx .day .p { font-size: 1.35rem; height: 1.5rem; }
 
   /* 크게 보기 */
   .zoom { position: fixed !important; z-index: 20; transform-origin: 0 0; margin: 0;
