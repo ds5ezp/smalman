@@ -834,15 +834,14 @@
     ev.stopPropagation(); cyclePause(); zoomIdle();
     playWords(+b.getAttribute('data-i'));
   });
-  // 🔊 을 누르면 그 단어를 다 읽은 뒤 다음 단어로 넘어가 이어서 읽고, 마지막 단어 뒤에는 다음 화면으로 넘어가요.
+  // 🔊 을 누르면 그 단어를 다 읽은 뒤 다음 단어를 보여줘요(자동으로 읽지는 않아요). 마지막 단어 뒤에는 다음 화면으로.
   function playWords(i) {
     prefetchWord(words[i + 1]);  // 다음 단어 소리도 미리
     sayWord(i).then(function (done) {
       if (!done) return;  // 중간에 다른 걸 눌렀으면 멈춤
       var big = zoomed === $('wordCard');
       if (i < words.length - 1) {
-        showWord(i + 1);
-        if (big) setTimeout(function () { if (wordIdx === i + 1) playWords(i + 1); }, 900);
+        showWord(i + 1);  // 다음 단어는 보여만 주고, 🔊 을 눌러야 읽어요
       } else if (big) {
         setTimeout(function () {
           if (zoomed !== $('wordCard')) return;
@@ -1146,7 +1145,8 @@
     }
     if (cur && cur.id === 'wordCard' && zoomed === $('wordCard') && wordIdx < words.length - 1) {
       showWord(wordIdx + 1);  // 단어 하나에 한 화면씩
-      return wordScreen(cur.sec || 10, 700);
+      if (CFG.wordAutoSpeak) return wordScreen(cur.sec || 10, 700);  // '영어 단어 자동 발음'을 켰을 때만 읽어요
+      zbar(cur.sec || 10); cyc.timer = setTimeout(cycleNext, (cur.sec || 10) * 1000); return;
     }
     for (var tries = 0; tries < list.length; tries++) {
       cyc.i = (cyc.i + 1) % list.length;
