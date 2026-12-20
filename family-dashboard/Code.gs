@@ -118,6 +118,7 @@ var GENERAL_KEYS = [
   ['급식 다음 날로 넘기는 시각', '13:30', '이 시각이 지나면 다음 급식일 메뉴를 보여줘요'],
   ['시간표 다음 날로 넘기는 시각', '15:00', '이 시각이 지나면 다음 등교일 시간표를 보여줘요'],
   ['학사일정 보이기', true, '학교 학사일정(방학, 시험, 행사)을 일정 칸에 같이 보여줘요'],
+  ['사진 개수 (최근 것부터)', 10, '사진 칸에 최근 사진 몇 장만 보여줄지. 0 이면 전부'],
   ['구글 포토 공유 앨범 주소', '', '구글 포토 앨범 → 공유 → 링크 만들기로 나온 https://photos.app.goo.gl/... 주소. 앨범에 사진을 넣으면 1시간 안에 화면에 나와요']
 ];
 var DIM_ROWS = [
@@ -260,6 +261,7 @@ function applySheet_() {
   sheetApplied_ = sh || { general: {}, screens: [] };
   var G = sheetApplied_.general, num = function (k, d) { var v = Number(G[k]); return G[k] === '' || G[k] == null || isNaN(v) ? d : v; };
   CONFIG.PHOTO_SECONDS = num('사진 넘김 간격(초)', CONFIG.PHOTO_SECONDS);
+  CONFIG.PHOTO_RECENT = num('사진 개수 (최근 것부터)', CONFIG.PHOTO_RECENT == null ? 10 : CONFIG.PHOTO_RECENT);
   CONFIG.NIGHT_START = num('밤 시작(시)', CONFIG.NIGHT_START);
   CONFIG.NIGHT_END = num('밤 끝(시)', CONFIG.NIGHT_END);
   CONFIG.LATITUDE = num('위도', CONFIG.LATITUDE);
@@ -366,7 +368,11 @@ function apiEvents(key) {
 function apiPhotoList(key) {
   check_(key);
   var cache = CacheService.getScriptCache();
-  var hit = cache.get('photos');
+  // 설정(폴더·앨범 주소)이 바뀌면 바로 새로 읽도록 캐시 이름에 설정을 넣어요.
+  var pk = 'photos_' + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5,
+    (CONFIG.PHOTO_DRIVE_FOLDER_ID || '') + '|' + (CONFIG.PHOTO_SHARED_ALBUM_URL || '') + '|' + CONFIG.PHOTO_RECENT)).slice(0, 16);
+  var recent = Math.max(0, Math.floor(Number(CONFIG.PHOTO_RECENT) || 0));
+  var hit = cache.get(pk);
   if (hit) return JSON.parse(hit);
 
   var list = [];
@@ -374,18 +380,39 @@ function apiPhotoList(key) {
     var it = DriveApp.getFolderById(CONFIG.PHOTO_DRIVE_FOLDER_ID).getFiles();
     while (it.hasNext() && list.length < 400) {
       var f = it.next();
-      if (/^image\//.test(f.getMimeType())) list.push({ id: f.getId() });
+      if (/^image\//.test(f.getMimeType())) list.push({ id: f.getId(), t: f.getDateCreated().getTime() });
     }
+    list.sort(function (a, b) { return b.t - a.t; });  // 최근에 넣은 사진부터
   }
   if (!list.length && CONFIG.PHOTO_SHARED_ALBUM_URL) {
-    var html = UrlFetchApp.fetch(CONFIG.PHOTO_SHARED_ALBUM_URL, { headers: UA, followRedirects: true, muteHttpExceptions: true }).getContentText();
-    var re = /\["(https:\/\/lh3\.googleusercontent\.com\/pw\/[a-zA-Z0-9\-_]+)"/g;
-    var seen = {}, m;
+    // 짧은 링크(photos.app.goo.gl/...)와 긴 링크(photos.google.com/share/...?key=...) 둘 다 됩니다.
+    var aurl = String(CONFIG.PHOTO_SHARED_ALBUM_URL).trim();
+    if (!/^https?:/i.test(aurl)) aurl = 'https://' + aurl;
+    var res = UrlFetchApp.fetch(aurl, { headers: { 'User-Agent': UA['User-Agent'], 'Accept-Language': 'ko-KR,ko;q=0.9' }, followRedirects: true, muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) throw new Error('공유 앨범을 열지 못했어요 (응답 ' + res.getResponseCode() + '). 앨범 공유 → 링크 만들기로 나온 주소인지 확인해 주세요');
+    var html = res.getContentText();
+    // 사진마다 주소 뒤에 찍은 시각(13자리 숫자)이 붙어 있어서, 그걸로 최근 사진부터 정렬해요.
+    var seen = {}, m, re = /\["(https:\/\/lh3\.googleusercontent\.com\/pw\/[a-zA-Z0-9\-_]{20,})"([^\]]{0,40}\]\s*,\s*(1\d{12}))?/g;
     while ((m = re.exec(html)) !== null) {
-      if (!seen[m[1]]) { seen[m[1]] = 1; list.push({ url: m[1] + '=w1600-h1000' }); }
+      if (!seen[m[1]]) { seen[m[1]] = 1; list.push({ url: m[1] + '=w1600-h1000', t: m[3] ? Number(m[3]) : 0, i: list.length }); }
     }
+    if (list.some(function (p) { return p.t; })) list.sort(function (a, b) { return b.t - a.t || a.i - b.i; });
+    else list.reverse();  // 시각이 없으면 페이지 뒤쪽(최근에 넣은 쪽)부터
+    if (!list.length) {
+      re = /https:\/\/lh3\.googleusercontent\.com\/pw\/[a-zA-Z0-9\-_]{20,}/g;
+      while ((m = re.exec(html)) !== null) {
+        if (!seen[m[0]]) { seen[m[0]] = 1; list.push({ url: m[0] + '=w1600-h1000' }); }
+      }
+      if (list.length > 1) list.shift();  // 첫 번째는 앨범 표지라 겹쳐요
+      list.reverse();
+    }
+    if (!list.length) throw new Error(/accounts\.google\.com|ServiceLogin/.test(html) ?
+      '공유 앨범이 로그인을 요구해요. 앨범에서 공유 → 링크 만들기를 켜 주세요' : '공유 앨범 페이지에서 사진을 찾지 못했어요');
   }
-  cache.put('photos', JSON.stringify(list), list.length ? 3600 : 300);
+  if (!list.length && !CONFIG.PHOTO_DRIVE_FOLDER_ID && !CONFIG.PHOTO_SHARED_ALBUM_URL) throw new Error('설정에 사진 폴더나 공유 앨범 주소가 없어요');
+  if (recent) list = list.slice(0, recent);
+  list = list.map(function (p) { return p.id ? { id: p.id } : { url: p.url }; });
+  cache.put(pk, JSON.stringify(list), list.length ? 3600 : 300);
   return list;
 }
 

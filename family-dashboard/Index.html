@@ -655,7 +655,11 @@
       photos = list || [];
       order = shuffle(photos.length); pIdx = 0;
       if (!photos.length) $('noimg').innerHTML = '사진이 없어요.<br>설정에서 드라이브 폴더나 공유 앨범을 지정해 주세요.';
-    }).catch(function (e) { status('사진 목록 오류: ' + msg(e)); });
+    }).catch(function (e) {
+      status('사진 목록 오류: ' + msg(e));
+      if (!photos.length) $('noimg').innerHTML = '사진을 못 불러왔어요.<br>' + esc(msg(e));
+      setTimeout(loadPhotoList, 5 * 60 * 1000);  // 설정을 고치면 5분 안에 다시 시도
+    });
   }
   function photoSrc(p) { return p.url ? Promise.resolve(p.url) : api('apiPhoto', p.id); }
   function nextPhoto() {
