@@ -108,6 +108,9 @@
   .unlock { position: fixed; left: 50%; bottom: 1.6rem; transform: translateX(-50%); z-index: 35; background: var(--accent); color: #2a1d08;
     font-size: 1.83rem; font-weight: 700; padding: .9rem 1.8rem; border-radius: 99rem; box-shadow: 0 .6rem 2rem rgba(0,0,0,.5); display: none; }
   .unlock.on { display: block; }
+  .fsbtn { position: fixed; left: .5rem; bottom: .5rem; z-index: 36; font-size: 1.3rem; color: var(--sub); background: rgba(30,33,39,.85);
+    border: 1px solid var(--line); border-radius: .8rem; padding: .35rem .7rem; opacity: .55; display: none; }
+  .fsbtn.on { display: block; }
   .unlock.newver { background: #8fd18a; top: 1.6rem; bottom: auto; z-index: 45; }
   .zbar { position: fixed; left: 0; bottom: 0; height: .35rem; width: 0; background: var(--accent); z-index: 26; opacity: 0; }
   .zbar.on { opacity: .8; }
@@ -304,6 +307,7 @@
 <div class="zclock" id="zclock"></div>
 <div class="ann" id="ann"><div class="ann-who" id="annWho"></div><div class="ann-text" id="annText"></div><div class="ann-hint">화면을 누르면 닫혀요</div></div>
 <div class="unlock" id="unlock">🔊 한 번 눌러서 소리 켜기</div>
+<div class="fsbtn" id="fsbtn">⛶ 전체 화면</div>
 <div class="unlock newver" id="newver">✨ 새 버전이 나왔어요 · 눌러서 새로고침</div>
 <div class="night" id="night"></div>
 
@@ -579,6 +583,24 @@
       if (key) window.open(key, '_top'); else location.reload();
     };
   }
+
+  // ---------- 전체 화면 버튼 ----------
+  (function () {
+    var b = $('fsbtn'), d = document, el = d.documentElement;
+    var req = el.requestFullscreen || el.webkitRequestFullscreen, exit = d.exitFullscreen || d.webkitExitFullscreen;
+    if (!req || d.fullscreenEnabled === false || d.webkitFullscreenEnabled === false) return;  // 안 되는 곳에서는 버튼을 숨겨요
+    var isFs = function () { return !!(d.fullscreenElement || d.webkitFullscreenElement); };
+    var label = function () { b.textContent = isFs() ? '⛶ 전체 화면 끄기' : '⛶ 전체 화면'; };
+    b.className = 'fsbtn on'; label();
+    b.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      try {
+        var r = isFs() ? exit.call(d) : req.call(el);
+        if (r && r.catch) r.catch(function () {});
+      } catch (e) {}
+    });
+    d.addEventListener('fullscreenchange', label); d.addEventListener('webkitfullscreenchange', label);
+  })();
 
   // ---------- 오늘의 영어 단어 ----------
   var words = [], wordAudio = {}, wordIdx = 0;
