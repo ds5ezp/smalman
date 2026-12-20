@@ -703,17 +703,25 @@
     var items = $('words').querySelectorAll('.item'), dots = $('words').querySelectorAll('.dots i');
     for (var k = 0; k < items.length; k++) items[k].className = 'item' + (k === wordIdx ? ' cur' : '');
     for (k = 0; k < dots.length; k++) dots[k].className = k === wordIdx ? 'on' : '';
+    if (zoomed === $('wordCard') || CFG.wordAutoSpeak) prefetchWord(words[wordIdx]);
     var c = $('words').querySelector('.cnt'); if (c) c.textContent = words.length > 1 ? (wordIdx + 1) + ' / ' + words.length : '';
   }
   setInterval(function () { if (zoomed !== $('wordCard') && words.length > 1) showWord(wordIdx + 1); }, 12000);
   function loadWords() { return api('apiWords').then(renderWords).catch(function (e) { status('영어 단어 오류: ' + msg(e)); }); }
   // 영어는 영어 음성으로, 한글 뜻은 한국어 음성으로 따로 읽어요.
   function speakEn(text) { return speakLang(text, 'en-US'); }
+  function prefetchTts(text, lang) {
+    var ck = lang + '|' + text;
+    if (text && !DEMO && wordAudio[ck] === undefined) wordAudio[ck] = api('apiTts', text, '기본', lang).catch(function () { return null; });
+  }
+  // 한 단어의 네 부분 소리를 한꺼번에 미리 만들어 둬요 (하나씩 만들면 사이가 길어져요)
+  function prefetchWord(w) {
+    if (!w) return;
+    prefetchTts(w.word, 'en-US'); prefetchTts(w.mean, 'ko-KR'); prefetchTts(w.ex, 'en-US'); prefetchTts(w.exKo, 'ko-KR');
+  }
   function speakLang(text, lang) {
     var ck = lang + '|' + text;
-    if (!DEMO && wordAudio[ck] === undefined) {
-      wordAudio[ck] = api('apiTts', text, '기본', lang).catch(function () { return null; });
-    }
+    prefetchTts(text, lang);
     return Promise.resolve(DEMO ? null : wordAudio[ck]).then(function (src) {
       if (src) return playUrl(src);
       return new Promise(function (done) {
@@ -743,10 +751,12 @@
     try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
     var still = function (f) { return function () { return my === sayId ? f() : null; }; };
     var gap = function (ms) { return function () { return my === sayId ? new Promise(function (r) { setTimeout(r, ms); }) : null; }; };
-    // 단어(영어) → 뜻(한국어) → 예문(영어). 예문 해석은 읽지 않아요.
-    return speakEn(w.word).then(gap(500))
-      .then(still(function () { return w.mean ? speakLang(w.mean, 'ko-KR') : null; })).then(gap(700))
-      .then(still(function () { return w.ex ? speakEn(w.ex) : null; }))
+    // 단어(영어) → 뜻(한국어) → 예문(영어) → 예문 뜻(한국어)
+    prefetchWord(w);
+    return speakEn(w.word).then(gap(300))
+      .then(still(function () { return w.mean ? speakLang(w.mean, 'ko-KR') : null; })).then(gap(400))
+      .then(still(function () { return w.ex ? speakEn(w.ex) : null; })).then(gap(300))
+      .then(still(function () { return w.exKo ? speakLang(w.exKo, 'ko-KR') : null; }))
       .then(function () { return my === sayId; });
   }
   $('wordCard').addEventListener('click', function (ev) {
@@ -756,6 +766,7 @@
   });
   // 🔊 을 누르면 그 단어를 다 읽은 뒤 다음 단어로 넘어가 이어서 읽고, 마지막 단어 뒤에는 다음 화면으로 넘어가요.
   function playWords(i) {
+    prefetchWord(words[i + 1]);  // 다음 단어 소리도 미리
     sayWord(i).then(function (done) {
       if (!done) return;  // 중간에 다른 걸 눌렀으면 멈춤
       var big = zoomed === $('wordCard');
@@ -958,6 +969,7 @@
     card.parentNode.insertBefore(ph, card);
     card.classList.add('zoom');
     if (card.id === 'mealsCard') { subSteps = buildSteps(card); showStep(0); }
+    if (card.id === 'wordCard') prefetchWord(words[wordIdx]);
     var top = pad + bar;
     card.style.left = pad + 'px'; card.style.top = top + 'px';
     card.style.width = w + 'px'; card.style.height = h + 'px';
