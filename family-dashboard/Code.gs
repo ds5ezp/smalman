@@ -451,6 +451,9 @@ function apiPhotoList(key) {
     catch (e) { galErr = e; Logger.log('학교 사진첩: ' + e.message); }
   }
   if (!list.length && (albumErr || galErr)) throw (albumErr || galErr);
+  // 일부만 실패하면 화면에 이유를 보여주도록 표시를 하나 넣어요
+  if (galErr) list.push({ err: '학교 사진: ' + galErr.message });
+  if (albumErr) list.push({ err: '구글 포토: ' + albumErr.message });
   cache.put(pk, JSON.stringify(list), list.length ? 3600 : 300);
   return list;
 }
@@ -479,7 +482,8 @@ function apiPhoto(key, id, sid) {
   check_(key);
   if (sid) {
     if (!apiPhotoList(key).some(function (p) { return p.sid === sid; })) throw new Error('목록에 없는 사진입니다.');
-    var rs = UrlFetchApp.fetch(sid, { headers: UA, followRedirects: true, muteHttpExceptions: true });
+    // 학교 사이트는 어디서 왔는지(Referer)를 보고 사진을 막기도 해서, 사진첩 주소를 같이 보내요
+    var rs = UrlFetchApp.fetch(sid, { headers: { 'User-Agent': UA['User-Agent'], 'Referer': CONFIG.SCHOOL_GALLERY_URL || sid }, followRedirects: true, muteHttpExceptions: true });
     var b = rs.getBlob(), ct = b.getContentType() || '';
     if (rs.getResponseCode() !== 200 || !/^image\//.test(ct)) throw new Error('학교 사진을 못 가져왔어요 (' + rs.getResponseCode() + ')');
     return 'data:' + ct + ';base64,' + Utilities.base64Encode(b.getBytes());
@@ -1314,6 +1318,7 @@ function testAll() {
   run('시간표', function () { return apiTimetable(k); });
   run('학사일정', function () { return apiSchoolEvents(k); });
   run('영어 단어', function () { return apiWords(k); });
+  run('학교 사진첩', function () { if (!CONFIG.SCHOOL_GALLERY_URL) return '주소 없음'; var u = schoolGallery_(CONFIG.SCHOOL_GALLERY_URL, 6); var one = apiPhoto(k, '', u[0]) ? '첫 사진 받기 성공' : ''; return u.length + '장 찾음 · ' + one; });
   run('학교 공지', function () { return apiNotices(k).map(function (b) { return b.school + ' ' + b.board + ': ' + (b.error || b.items.length + '건 · 최근 "' + b.items[0].title + '"'); }); });
   if (CONFIG.GEMINI_API_KEY) run('제미나이 목소리', function () { return geminiTts_('안녕하세요. 테스트입니다.', 'Aoede').length + ' 글자 크기의 음성 생성됨'; });
   if (CONFIG.GCP_TTS_KEY) run('클라우드 목소리', function () { return cloudTts_('안녕하세요. 테스트입니다.', 'Aoede').length + ' 글자 크기의 음성 생성됨'; });

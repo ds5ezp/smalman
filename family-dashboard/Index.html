@@ -134,6 +134,8 @@
   .briefbtn { position: fixed; left: .5rem; bottom: 3.4rem; z-index: 36; font-size: 1.3rem; color: var(--text); background: rgba(30,33,39,.85);
     border: 1px solid var(--line); border-radius: .8rem; padding: .35rem .7rem; opacity: .7; }
   .briefbtn.on { background: var(--accent); color: #2a1d08; opacity: 1; }
+  .photo-err { position: absolute; left: 1.2rem; right: 1.2rem; top: 1rem; z-index: 3; font-size: 1.2rem; color: #ffd8a8; background: rgba(0,0,0,.55);
+    border-radius: .6rem; padding: .3rem .6rem; pointer-events: none; }
   .unlock.newver { background: #8fd18a; top: 1.6rem; bottom: auto; z-index: 45; }
   .zbar { position: fixed; left: 0; bottom: 0; height: .35rem; width: 0; background: var(--accent); z-index: 26; opacity: 0; }
   .zbar.on { opacity: .8; }
@@ -924,7 +926,9 @@
   }
   function loadPhotoList() {
     return api('apiPhotoList').then(function (list) {
-      photos = list || [];
+      var errs = (list || []).filter(function (p) { return p.err; }).map(function (p) { return p.err; });
+      photos = (list || []).filter(function (p) { return !p.err; });
+      photoErr(errs.join(' / '));
       order = shuffle(photos.length); pIdx = 0;
       if (!photos.length) $('noimg').innerHTML = '사진이 없어요.<br>설정에서 드라이브 폴더나 공유 앨범을 지정해 주세요.';
     }).catch(function (e) {
@@ -934,6 +938,12 @@
     });
   }
   function photoSrc(p) { return p.url ? Promise.resolve(p.url) : p.sid ? api('apiPhoto', '', p.sid) : api('apiPhoto', p.id); }
+  function photoErr(t) {
+    var el = $('photoErr');
+    if (!el) { el = document.createElement('div'); el.id = 'photoErr'; el.className = 'photo-err'; $('photo').appendChild(el); }
+    el.textContent = t || ''; el.style.display = t ? '' : 'none';
+  }
+  var photoFails = 0;
   function nextPhoto() {
     if (!photos.length || isNightNow || document.hidden) return;
     if (pIdx >= order.length) { order = shuffle(photos.length); pIdx = 0; }
@@ -945,10 +955,14 @@
         $('bg' + back).style.backgroundImage = 'url("' + src.replace(/"/g, '%22') + '")';
         $('img' + back).className = ''; $('bg' + back).className = 'bg';
         $('img' + front).className = 'hidden'; $('bg' + front).className = 'bg hidden';
-        front = back; $('noimg').style.display = 'none';
+        front = back; $('noimg').style.display = 'none'; photoFails = 0;
       };
+      img.onerror = function () { photoErr((p.sid ? '학교 사진' : '사진') + '을 화면에 못 띄웠어요'); };
       img.src = src;
-    }).catch(function (e) { status('사진 오류: ' + msg(e)); });
+    }).catch(function (e) {
+      status('사진 오류: ' + msg(e)); photoErr(msg(e));
+      if (++photoFails < 5 && photos.length > 1) setTimeout(nextPhoto, 1500);  // 안 되는 사진은 건너뛰기
+    });
   }
 
   // ---------- 스마트싱스 ----------
