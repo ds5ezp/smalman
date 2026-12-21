@@ -1353,13 +1353,22 @@ function getLearnStatus(termId) {
   courses.forEach(c => { feeOf[c.name] = c.fee; });
   let enrollment = 0;
 
-  apps.forEach(a => {
+  // 성별·연령대·면제는 사람별로 한 번씩 셈 (같은 사람이 여러 행이면 처음 신청한 행 기준). 행은 그대로 둠
+  const personKey = a => learnNormName_(a.name) + '_' + learnNormDob_(a.dob) + '_' + String(a.phone).replace(/[^0-9]/g, '');
+  const firstRowOf = {};
+  apps.forEach(a => { const k = personKey(a); if (!firstRowOf[k]) firstRowOf[k] = a; });
+  Object.keys(firstRowOf).forEach(k => {
+    const a = firstRowOf[k];
     if (a.gender.indexOf('남') === 0) gender['남']++; else if (a.gender.indexOf('여') === 0) gender['여']++;
     const g = learnAgeGroup_(a.dob, t.group);
     if (g) ages[g]++;
     const exempt = learnIsExempt_(a.benefit);
     const b = exempt ? a.benefit : '일반';
     benefit[b] = (benefit[b] || 0) + 1;
+  });
+
+  apps.forEach(a => {
+    const exempt = learnIsExempt_(a.benefit);
     const day = a.ts ? fmt_(a.ts, 'yyyy-MM-dd') : '날짜 없음';
     daily[day] = (daily[day] || 0) + 1;
     a.courses.forEach(cn => {
@@ -1391,7 +1400,7 @@ function getLearnStatus(termId) {
       infoUrl: 'https://docs.google.com/spreadsheets/d/' + t.infoId + '/edit'
     },
     schedule: learnSchedule_(info),
-    actual: new Set(apps.map(a => learnNormName_(a.name) + '_' + learnNormDob_(a.dob) + '_' + String(a.phone).replace(/[^0-9]/g, ''))).size,
+    actual: Object.keys(firstRowOf).length,
     enrollment: enrollment,
     gender: gender,
     ages: ages,
